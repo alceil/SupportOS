@@ -1,0 +1,42 @@
+{
+  "name": "@supportos/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nest start --watch --env-file ../../.env",
+    "build": "nest build",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:integration": "node --env-file-if-exists=../../.env --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/test/**/*.int-spec.ts\""
+  },
+  "dependencies": {
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/platform-express": "catalog:",
+    "@nestjs/swagger": "catalog:",
+    "@supportos/database": "workspace:*",
+    "helmet": "9.0.0",
+    "@supportos/platform": "workspace:*",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@jest/globals": "catalog:",
+    "@nestjs/testing": "catalog:",
+    "@supportos/shared-types": "workspace:*",
+    "@swc/core": "catalog:",
+    "@swc/jest": "catalog:",
+    "@types/supertest": "^7.0.0",
+    "jest": "catalog:",
+    "supertest": "7.3.2",
+    "@nestjs/cli": "catalog:",
+    "@supportos/eslint-config": "workspace:*",
+    "@supportos/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,12 @@
+// Models arrive with the phase that uses them; docs/database/er-diagram.md holds
+// the target design. Phase 1 establishes the connection, migrations and pgvector.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@supportos/widget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3401",
+    "build": "next build",
+    "start": "next start -p 3401",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc -p tsconfig.json",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/src/**/*.spec.ts\""
+  },
+  "dependencies": {
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@jest/globals": "catalog:",
+    "@supportos/eslint-config": "workspace:*",
+    "@supportos/tsconfig": "workspace:*",
+    "@swc/core": "catalog:",
+    "@swc/jest": "catalog:",
+    "@tailwindcss/postcss": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "eslint": "catalog:",
+    "jest": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
+  }
+}

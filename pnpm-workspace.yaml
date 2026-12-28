@@ -1,0 +1,41 @@
+packages:
+  - apps/*
+  - packages/*
+
+# One version per dependency across the repo. See docs/decisions/0002 for the pins.
+catalog:
+  '@jest/globals': 30.5.2
+  '@nestjs/cli': 12.1.0
+  '@nestjs/common': 12.7.6
+  '@nestjs/core': 12.7.6
+  '@nestjs/platform-express': 12.7.6
+  '@nestjs/swagger': 12.2.0
+  '@nestjs/testing': 12.7.6
+  '@swc/core': 1.16.32
+  '@swc/jest': 0.2.39
+  '@tailwindcss/postcss': 4.3.5
+  '@types/node': 24.19.5
+  '@types/react': 19.3.4
+  '@types/react-dom': ^19.2.0
+  eslint: 9.39.5
+  eslint-config-next: 16.5.3
+  jest: 30.5.2
+  next: 16.5.3
+  react: 19.3.1
+  react-dom: 19.3.1
+  reflect-metadata: ^0.2.2
+  rxjs: ^7.8.2
+  tailwindcss: 4.3.5
+  typescript: 6.0.3
+  zod: 4.6.7
+
+allowBuilds:
+  '@parcel/watcher': false # ships prebuilt binaries
+  '@scarf/scarf': false # install telemetry
+  '@nestjs/core': false
+  '@prisma/engines': true
+  '@swc/core': true
+  esbuild: true
+  prisma: true
+  sharp: true
+  unrs-resolver: true

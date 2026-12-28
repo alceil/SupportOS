@@ -21,9 +21,9 @@ Phases follow the brief. "Exit check" is what must be demonstrated before moving
 | 15    | Testing, security, tracing  | The full E2E scenario passes                                 |
 | 16    | Docker, CI/CD, deployment   | The whole stack starts from Compose                          |
 
-## Ordering conflict to settle before Phase 3
+## Ordering change
 
-Phases 6 to 9 need queues and the transactional outbox, but the brief puts them in Phase 13. Recommendation: build the outbox and an idempotent consumer in Phase 3, and keep Phase 13 for hardening (retry tiers, dead-letter replay, load tests). Adding an outbox later would mean rewriting every write path.
+Phases 6 to 9 need queues and the transactional outbox, which the brief puts in Phase 13. Agreed on 28 December 2026: the outbox and an idempotent consumer are built in Phase 3, and Phase 13 covers hardening (retry tiers, dead-letter replay, load tests). Adding an outbox later would mean rewriting every write path.
 
 ## Risks
 

@@ -6,7 +6,9 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from './generated/client.js';
+import { type Prisma, PrismaClient } from './generated/client.js';
+
+export type Transaction = Prisma.TransactionClient;
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnApplicationShutdown {
@@ -14,6 +16,36 @@ export class PrismaService extends PrismaClient implements OnApplicationShutdown
 
   constructor(url: string) {
     super({ adapter: new PrismaPg({ connectionString: url, connectionTimeoutMillis: 5_000 }) });
+  }
+
+  /**
+   * Runs `work` with access to one organization's rows. Row-level security hides every
+   * other tenant, so a query missing its `where` clause returns too little, never too
+   * much. Outside asTenant and asUser, tenant tables appear empty.
+   *
+   * This scopes data; it does not authorize. Check membership before calling it.
+   */
+  asTenant<T>(organizationId: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.withContext({ organizationId, userId: '' }, work);
+  }
+
+  /** Runs `work` with access to one person's memberships and account events. */
+  asUser<T>(userId: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.withContext({ organizationId: '', userId }, work);
+  }
+
+  private withContext<T>(
+    context: { organizationId: string; userId: string },
+    work: (tx: Transaction) => Promise<T>,
+  ): Promise<T> {
+    return this.$transaction(async (tx) => {
+      // `true` limits the setting to this transaction, so it cannot leak to the next
+      // request that borrows the same pooled connection.
+      await tx.$executeRaw`
+        SELECT set_config('app.organization_id', ${context.organizationId}, true),
+               set_config('app.user_id', ${context.userId}, true)`;
+      return work(tx);
+    });
   }
 
   /** Readiness includes pgvector: without it the schema is unusable. */

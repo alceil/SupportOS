@@ -9,6 +9,16 @@ export default function nodeConfig(tsconfigRootDir) {
     tseslint.configs.recommendedTypeChecked,
     { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir } } },
     {
+      // Plain Node scripts: no TypeScript project, and Node's globals.
+      files: ['scripts/**/*.mjs'],
+      ...tseslint.configs.disableTypeChecked,
+      languageOptions: {
+        parserOptions: { projectService: false, program: null, project: false },
+        globals: { console: 'readonly', process: 'readonly', URL: 'readonly' },
+      },
+    },
+    {
+      files: ['**/*.ts'],
       rules: {
         '@typescript-eslint/consistent-type-imports': [
           'error',

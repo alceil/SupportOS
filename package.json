@@ -13,13 +13,14 @@
     "lint": "pnpm -r --parallel run lint",
     "typecheck": "pnpm -r --parallel run typecheck",
     "test": "pnpm -r --parallel run test",
-    "test:integration": "pnpm -r run test:integration",
+    "test:integration": "pnpm --filter @supportos/database run test:prepare && pnpm -r run test:integration",
     "db:migrate": "pnpm --filter @supportos/database run migrate:deploy",
     "db:migrate:dev": "pnpm --filter @supportos/database run migrate:dev",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:e2e": "pnpm --filter @supportos/database run test:prepare && pnpm --filter @supportos/dashboard run test:e2e"
   },
   "devDependencies": {
     "prettier": "3.10.3"

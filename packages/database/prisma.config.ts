@@ -8,5 +8,5 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: { path: 'prisma/migrations' },
   // Undefined during `prisma generate` in CI, which needs no database.
-  datasource: { url: process.env.DATABASE_URL ?? '' },
+  datasource: { url: process.env.DATABASE_ADMIN_URL ?? '' },
 });

@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start -p 3400",
     "lint": "eslint .",
-    "typecheck": "next typegen && tsc -p tsconfig.json"
+    "typecheck": "next typegen && tsc -p tsconfig.json",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@supportos/shared-types": "workspace:*",
@@ -18,7 +19,10 @@
     "tailwind-merge": "^3.3.0",
     "next": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "react-hook-form": "7.94.0",
+    "@hookform/resolvers": "7.0.16",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@supportos/eslint-config": "workspace:*",
@@ -29,6 +33,7 @@
     "@types/react-dom": "catalog:",
     "eslint": "catalog:",
     "tailwindcss": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "@playwright/test": "1.66.1"
   }
 }

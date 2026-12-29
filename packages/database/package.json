@@ -15,12 +15,14 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
     "migrate:dev": "prisma migrate dev",
-    "migrate:deploy": "prisma migrate deploy",
-    "test:integration": "node --env-file-if-exists=../../.env --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/test/**/*.int-spec.ts\""
+    "migrate:deploy": "prisma migrate deploy && node scripts/provision-app-role.mjs",
+    "test:integration": "node --env-file-if-exists=../../.env --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/test/**/*.int-spec.ts\"",
+    "test:prepare": "node scripts/prepare-test-database.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1"
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1"
   },
   "peerDependencies": {
     "@nestjs/common": "catalog:"

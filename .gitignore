@@ -9,3 +9,5 @@ packages/database/src/generated/
 .env.*
 !.env.example
 *.log
+test-results/
+playwright-report/

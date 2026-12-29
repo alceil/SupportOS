@@ -8,8 +8,10 @@ import {
   Res,
 } from '@nestjs/common';
 import type { ReadinessReport } from '@supportos/shared-types';
+import { Public } from '../http/public.decorator.js';
 import { type HealthIndicator, HealthService } from './health.service.js';
 
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}

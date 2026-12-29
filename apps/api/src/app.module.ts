@@ -9,6 +9,7 @@ import {
   RedisService,
 } from '@supportos/platform';
 import type { ApiEnv } from './env.js';
+import { IdentityModule } from './identity.module.js';
 
 @Module({})
 export class AppModule {
@@ -20,6 +21,7 @@ export class AppModule {
         DatabaseModule.forRoot(env.DATABASE_URL),
         RedisModule.forRoot(env.REDIS_URL),
         RabbitMqModule.forRoot(env.RABBITMQ_URL),
+        IdentityModule.forRoot(env),
         HealthModule.forRoot('api', [PrismaService, RedisService, RabbitMqService]),
       ],
     };

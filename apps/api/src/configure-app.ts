@@ -1,16 +1,21 @@
-import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from '@supportos/platform';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { ApiEnv } from './env.js';
 
 /** HTTP setup shared by main.ts and the integration tests, so both run the same app. */
-export function configureApp(app: INestApplication, env: ApiEnv): void {
+export function configureApp(app: NestExpressApplication, env: ApiEnv): void {
   app.useLogger(app.get(Logger));
+  // Makes req.ip the real client behind trusted proxies; rate limits depend on it.
+  app.set('trust proxy', env.TRUST_PROXY);
   app.use(helmet());
+  app.use(cookieParser());
+  // No credentials: the dashboard calls the API through its own origin, and the widget
+  // will send explicit tokens. No other site should ever act with a user's cookies.
   app.enableCors({
     origin: env.CORS_ORIGINS,
-    credentials: true,
     exposedHeaders: ['x-request-id'],
   });
   // Business routes live under /api; probes stay at a fixed, unversioned path.

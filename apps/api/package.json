@@ -9,7 +9,8 @@
     "start": "node --env-file-if-exists=../../.env dist/main.js",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
-    "test:integration": "node --env-file-if-exists=../../.env --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/test/**/*.int-spec.ts\""
+    "test:integration": "node --env-file-if-exists=../../.env --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/test/**/*.int-spec.ts\"",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/src/**/*.spec.ts\""
   },
   "dependencies": {
     "@nestjs/common": "catalog:",
@@ -21,12 +22,16 @@
     "@supportos/platform": "workspace:*",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@node-rs/argon2": "2.2.2",
+    "@supportos/shared-types": "workspace:*",
+    "cookie-parser": "1.4.7",
+    "jose": "6.3.1",
+    "nodemailer": "11.4.1"
   },
   "devDependencies": {
     "@jest/globals": "catalog:",
     "@nestjs/testing": "catalog:",
-    "@supportos/shared-types": "workspace:*",
     "@swc/core": "catalog:",
     "@swc/jest": "catalog:",
     "@types/supertest": "^7.0.0",
@@ -37,6 +42,9 @@
     "@supportos/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/nodemailer": "8.0.2"
   }
 }

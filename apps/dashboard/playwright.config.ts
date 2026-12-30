@@ -7,6 +7,7 @@ if (existsSync('../../.env')) process.loadEnvFile('../../.env');
 // Own ports and database, so tests can run beside `pnpm dev` without touching its data.
 const DASHBOARD = 'http://localhost:3490';
 const API = 'http://localhost:4490';
+const WIDGET = 'http://localhost:3491';
 const databaseUrl = new URL(process.env.DATABASE_URL ?? '');
 databaseUrl.pathname += '_test';
 const brokerUrl = new URL(process.env.RABBITMQ_URL ?? '');
@@ -19,7 +20,11 @@ const env = {
   API_PORT: '4490',
   BACKGROUND_WORKER_PORT: '4491',
   API_INTERNAL_URL: API,
+  API_PUBLIC_URL: API,
   DASHBOARD_URL: DASHBOARD,
+  WIDGET_URL: WIDGET,
+  CORS_ORIGINS: WIDGET,
+  S3_BUCKET: `${process.env.S3_BUCKET}-test`,
   LOG_LEVEL: 'warn',
 };
 
@@ -50,6 +55,12 @@ export default defineConfig({
     {
       command: 'pnpm exec next start -p 3490',
       url: `${DASHBOARD}/login`,
+      env: { ...env, NODE_ENV: 'production' },
+    },
+    {
+      command: 'pnpm exec next start -p 3491',
+      cwd: '../widget',
+      url: WIDGET,
       env: { ...env, NODE_ENV: 'production' },
     },
   ],

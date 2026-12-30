@@ -4,7 +4,13 @@ import type { INestApplication } from '@nestjs/common';
 import { afterEach, beforeAll, afterAll, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 import { enqueue, PrismaService } from '@supportos/database';
-import { loadEnv, RabbitMqService, SealedBox } from '@supportos/platform';
+import {
+  attachmentKey,
+  loadEnv,
+  RabbitMqService,
+  SealedBox,
+  StorageService,
+} from '@supportos/platform';
 import type { EventEnvelope } from '@supportos/shared-types';
 import { AppModule } from '../src/app.module.js';
 import { CleanupService } from '../src/cleanup.service.js';
@@ -140,5 +146,62 @@ describe('Background worker', () => {
       tx.outboxEvent.findMany({ where: { id: { in: Object.values(ids) } } }),
     );
     expect(left.map((e) => e.id)).toEqual([ids.waiting]);
+  });
+
+  it('deletes files that were uploaded but never sent, and no others', async () => {
+    const app = await start();
+    const storage = app.get(StorageService);
+    // Ahead of the real clock, so the cleanup the worker runs when it starts cannot interfere.
+    const later = Date.now() + 2 * 24 * 60 * 60 * 1000;
+    const files = await db.asTenant(organizationId, async (tx) => {
+      const customer = await tx.customer.create({ data: { organizationId, name: 'Finn' } });
+      const conversation = await tx.conversation.create({
+        data: { organizationId, customerId: customer.id },
+      });
+      const inConversation = { organizationId, conversationId: conversation.id };
+      const message = await tx.message.create({
+        data: {
+          ...inConversation,
+          sequence: 1,
+          author: 'CUSTOMER',
+          body: '',
+          clientMessageId: randomUUID(),
+        },
+      });
+      const file = (createdAt: Date, messageId: string | null) =>
+        tx.messageAttachment.create({
+          data: {
+            ...inConversation,
+            messageId,
+            createdAt,
+            fileName: 'a.txt',
+            contentType: 'text/plain',
+            size: 1,
+          },
+        });
+      return {
+        abandoned: await file(new Date(), null),
+        sent: await file(new Date(), message.id),
+        recent: await file(new Date(later), null),
+      };
+    });
+    for (const file of Object.values(files)) {
+      await storage.put(attachmentKey(file), Buffer.from('x'), 'text/plain');
+    }
+    // A failure must leave the row, or the file would be forgotten.
+    const remove = storage.delete.bind(storage);
+    storage.delete = () => Promise.reject(new Error('Storage is down'));
+    await app.get(CleanupService).run(later);
+    const left = () =>
+      db.asTenant(organizationId, (tx) =>
+        tx.messageAttachment.findMany({ select: { id: true }, orderBy: { id: 'asc' } }),
+      );
+    expect(await left()).toHaveLength(3);
+
+    storage.delete = remove;
+    await app.get(CleanupService).run(later);
+    expect((await left()).map((f) => f.id).sort()).toEqual([files.sent.id, files.recent.id].sort());
+    await expect(storage.get(attachmentKey(files.abandoned))).rejects.toThrow();
+    (await storage.get(attachmentKey(files.sent))).destroy();
   });
 });

@@ -12,9 +12,12 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch \"**/src/**/*.spec.ts\""
   },
   "dependencies": {
+    "@supportos/chat-client": "workspace:*",
+    "@supportos/shared-types": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@jest/globals": "catalog:",

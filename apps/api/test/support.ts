@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '@supportos/database';
@@ -49,6 +50,11 @@ export class TestApp {
   browser() {
     const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
     return request.agent(this.app.getHttpServer()).set('X-Forwarded-For', ip);
+  }
+
+  get url() {
+    const address = this.app.getHttpServer().address() as AddressInfo;
+    return `http://127.0.0.1:${address.port}`;
   }
 
   /** The token in the most recent email to this address. */

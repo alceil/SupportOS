@@ -3,7 +3,7 @@ import { PrismaService, type Transaction } from '@supportos/database';
 import type { SessionList } from '@supportos/shared-types';
 import { AuditService } from '../audit/audit.service.js';
 import { createToken, hashToken } from '../common/tokens.js';
-import { AccessTokenService } from './access-token.service.js';
+import { type AccessClaims, AccessTokenService } from './access-token.service.js';
 
 export const SESSION_SECONDS = 30 * 24 * 60 * 60;
 
@@ -109,7 +109,11 @@ export class SessionService {
   /** The signed-in person behind an access token, or null if the session has ended. */
   async authenticate(accessToken: string) {
     const claims = await this.accessTokens.verify(accessToken);
-    if (!claims) return null;
+    return claims && this.find(claims);
+  }
+
+  /** The person whose session this is, or null if it has ended. */
+  async find(claims: AccessClaims) {
     const session = await this.db.session.findUnique({
       where: { id: claims.sessionId, userId: claims.userId },
       include: { user: { select: { id: true, email: true, name: true } } },

@@ -1,6 +1,6 @@
 # Target data model
 
-This is the whole design. The tenancy and support tables exist as of Phase 3, except `MessageAttachment`, `ConversationSummary`, `SLAPolicy`, `SLATracking` and `Notification`. Each phase adds its own tables and may refine this diagram; `packages/database/prisma/schema.prisma` is the truth for what is built.
+This is the whole design. The tenancy and support tables exist as of Phase 4, except `ConversationSummary`, `SLAPolicy`, `SLATracking` and `Notification`. Each phase adds its own tables and may refine this diagram; `packages/database/prisma/schema.prisma` is the truth for what is built.
 
 Conventions: UUID primary keys, `createdAt` and `updatedAt`, and `organizationId` on every tenant-owned table, including children, so isolation never depends on a join. `organizationId` is shown once below for readability.
 
@@ -15,6 +15,7 @@ erDiagram
   OrganizationMember ||--o{ TeamMember : fills
   Organization ||--o{ Customer : serves
   Customer ||--|| CustomerProfile : has
+  Customer ||--o{ CustomerSession : chats_with
   Customer ||--o{ Conversation : starts
   Conversation ||--o{ Message : contains
   Message ||--o{ MessageAttachment : has

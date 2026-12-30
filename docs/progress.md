@@ -67,7 +67,7 @@ Problems found while building:
 Known limitations:
 
 - API only. The dashboard pages for tickets are Phase 5.
-- Until the widget exists (Phases 4 and 14), agents record what customers say. Such messages show who recorded them.
+- Agents can record what customers say elsewhere, such as on the phone. Such messages show who recorded them.
 - If the worker dies between sending an email and recording that, the email is sent twice.
 - A message that fails six times lands in the dead-letter queue. Nothing raises an alert or replays it until Phase 13.
 - While a failed event waits to be retried, it occupies one of the worker's 10 slots. Phase 13 moves the waiting into the broker.
@@ -76,6 +76,35 @@ Known limitations:
 
 Moved: message attachments to Phase 4.
 
-## Next: Phase 4, real-time chat
+## Phase 4: Real-time chat (complete, 30 December 2026)
+
+Built:
+
+- A customer chat page and an agent inbox that update live: messages, typing, online status and read receipts.
+- Customer sessions without accounts, for organizations that switch chat on.
+- Socket.IO with tokens checked in the handshake and again every 30 seconds, across several API processes through Redis.
+- Catching up after a disconnection, and sending again without duplicates, in a shared `chat-client` package.
+- Conversation assignment, and an availability switch for agents.
+- Attachments up to 5 MB, checked by content, in private S3-compatible storage. Files never sent are deleted after a day.
+
+Problems found while building:
+
+- Two identical requests to start a conversation, at the same instant, could make one fail with a false conflict. Repeats of one message now wait for each other.
+- Refusing a large upload early cut the connection, so the browser could not show why. The rest is now read and thrown away first.
+- The Socket.IO Redis adapter ignores failed commands. With Redis down, that would have stopped the API process.
+- MinIO no longer publishes community images. Local storage is SeaweedFS instead.
+
+Known limitations:
+
+- A visitor who changes browser or clears its data becomes a new customer. Phase 14 adds identities signed by the organization.
+- Each organization has one chat page, opened by its address. The script that embeds it in other websites, with a list of allowed sites, is Phase 14.
+- Customers are not emailed when an answer arrives after they leave.
+- New chats are not assigned automatically; agents take them.
+- Files are not scanned for viruses.
+- The inbox lists the 50 most recent conversations and cannot search. Phase 5 extends it.
+- When someone is removed, their open socket closes within 30 seconds, not at once. It carries no message content.
+- Expired customer sessions are not deleted yet.
+
+## Next: Phase 5, inbox and dashboard
 
 Waiting for approval.

@@ -41,10 +41,11 @@ model User {
   sessions    Session[]
   emailTokens EmailToken[]
 
-  assignedTickets  Ticket[]
-  recordedMessages Message[]
-  notes            InternalNote[]
-  ticketEvents     TicketEvent[]
+  assignedTickets       Ticket[]
+  assignedConversations Conversation[]
+  recordedMessages      Message[]
+  notes                 InternalNote[]
+  ticketEvents          TicketEvent[]
 
   @@map("users")
 }
@@ -101,6 +102,8 @@ model Organization {
   name             String
   /// Source of ticket numbers (#1, #2, …), which people quote instead of UUIDs.
   lastTicketNumber Int      @default(0) @map("last_ticket_number")
+  /// Whether visitors may start a chat with this organization. Off until an admin agrees.
+  chatEnabled      Boolean  @default(false) @map("chat_enabled")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -118,6 +121,9 @@ model OrganizationMember {
   organizationId String   @map("organization_id") @db.Uuid
   userId         String   @map("user_id") @db.Uuid
   role           Role
+  /// The person's own switch. They are available when this is on and they are also online,
+  /// which only Redis knows.
+  acceptsChats   Boolean  @default(true) @map("accepts_chats")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -247,10 +253,11 @@ model Customer {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   profile       CustomerProfile?
   conversations Conversation[]
   tickets       Ticket[]
+  sessions      CustomerSession[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
@@ -275,22 +282,47 @@ model CustomerProfile {
   @@map("customer_profiles")
 }
 
-model Conversation {
-  id                  String             @id @default(uuid(7)) @db.Uuid
-  organizationId      String             @map("organization_id") @db.Uuid
-  customerId          String             @map("customer_id") @db.Uuid
-  status              ConversationStatus @default(OPEN)
-  /// Source of Message.sequence.
-  lastMessageSequence Int                @default(0) @map("last_message_sequence")
-  lastMessageAt       DateTime           @default(now()) @map("last_message_at") @db.Timestamptz(3)
-  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+/// One browser that chats as a customer. Its token is the only proof of who they are, so a
+/// new browser is a new customer until Phase 14 adds identities signed by the organization.
+model CustomerSession {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  customerId     String    @map("customer_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  customer Customer  @relation(fields: [organizationId, customerId], references: [organizationId, id])
-  messages Message[]
-  tickets  Ticket[]
+  customer Customer @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, customerId])
+  @@map("customer_sessions")
+}
+
+model Conversation {
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  organizationId       String             @map("organization_id") @db.Uuid
+  customerId           String             @map("customer_id") @db.Uuid
+  status               ConversationStatus @default(OPEN)
+  /// Source of Message.sequence.
+  lastMessageSequence  Int                @default(0) @map("last_message_sequence")
+  lastMessageAt        DateTime           @default(now()) @map("last_message_at") @db.Timestamptz(3)
+  assigneeId           String?            @map("assignee_id") @db.Uuid
+  /// Read receipts: everything up to this message has been seen. One number per side is
+  /// enough, because messages are numbered without gaps.
+  customerReadSequence Int                @default(0) @map("customer_read_sequence")
+  agentReadSequence    Int                @default(0) @map("agent_read_sequence")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer    Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  assignee    User?               @relation(fields: [assigneeId], references: [id])
+  messages    Message[]
+  attachments MessageAttachment[]
+  tickets     Ticket[]
 
   @@unique([organizationId, id])
+  @@index([organizationId, assigneeId, lastMessageAt, id])
   @@index([organizationId, lastMessageAt, id])
   @@index([organizationId, customerId])
   @@map("conversations")
@@ -311,12 +343,37 @@ model Message {
   clientMessageId  String        @map("client_message_id") @db.Uuid
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  conversation Conversation @relation(fields: [organizationId, conversationId], references: [organizationId, id])
-  recordedBy   User?        @relation(fields: [recordedByUserId], references: [id])
+  conversation Conversation        @relation(fields: [organizationId, conversationId], references: [organizationId, id])
+  recordedBy   User?               @relation(fields: [recordedByUserId], references: [id])
+  attachments  MessageAttachment[]
 
+  @@unique([organizationId, id])
   @@unique([conversationId, sequence])
   @@unique([organizationId, clientMessageId])
   @@map("messages")
+}
+
+/// A file in object storage, under the key "<organizationId>/<id>". Uploaded first and
+/// attached when the message is sent. The background worker deletes files never sent.
+model MessageAttachment {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  conversationId   String   @map("conversation_id") @db.Uuid
+  messageId        String?  @map("message_id") @db.Uuid
+  /// Null when the customer uploaded it.
+  uploadedByUserId String?  @map("uploaded_by_user_id") @db.Uuid
+  fileName         String   @map("file_name")
+  /// Detected from the file's bytes, never taken from the uploader.
+  contentType      String   @map("content_type")
+  size             Int
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [organizationId, conversationId], references: [organizationId, id])
+  message      Message?     @relation(fields: [organizationId, messageId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, messageId])
+  @@index([organizationId, conversationId])
+  @@map("message_attachments")
 }
 
 model Ticket {

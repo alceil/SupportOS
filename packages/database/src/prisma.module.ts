@@ -40,8 +40,19 @@ export class PrismaService extends PrismaClient implements OnApplicationShutdown
     return this.withContext({ outboxRelay: true }, work, { timeout: 30_000 });
   }
 
+  /** Runs `work` with access to every tenant's uploaded but never sent files, and no more. */
+  asAttachmentCleanup<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    // Long enough to delete a batch from storage.
+    return this.withContext({ attachmentCleanup: true }, work, { timeout: 30_000 });
+  }
+
   private withContext<T>(
-    context: { organizationId?: string; userId?: string; outboxRelay?: boolean },
+    context: {
+      organizationId?: string;
+      userId?: string;
+      outboxRelay?: boolean;
+      attachmentCleanup?: boolean;
+    },
     work: (tx: Transaction) => Promise<T>,
     options?: { timeout: number },
   ): Promise<T> {
@@ -51,7 +62,8 @@ export class PrismaService extends PrismaClient implements OnApplicationShutdown
       await tx.$executeRaw`
         SELECT set_config('app.organization_id', ${context.organizationId ?? ''}, true),
                set_config('app.user_id', ${context.userId ?? ''}, true),
-               set_config('app.outbox_relay', ${context.outboxRelay ? 'on' : ''}, true)`;
+               set_config('app.outbox_relay', ${context.outboxRelay ? 'on' : ''}, true),
+               set_config('app.attachment_cleanup', ${context.attachmentCleanup ? 'on' : ''}, true)`;
       return work(tx);
     }, options);
   }

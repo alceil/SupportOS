@@ -5,3 +5,6 @@ export const REFRESH_COOKIE = 'supportos_refresh';
 export const ORGANIZATION_COOKIE = 'supportos_organization';
 
 export const API_URL = process.env.API_INTERNAL_URL ?? 'http://localhost:4400';
+/** The API as the browser reaches it. Only sockets need it; requests go through /api. */
+export const API_PUBLIC_URL = process.env.API_PUBLIC_URL ?? 'http://localhost:4400';
+export const WIDGET_URL = process.env.WIDGET_URL ?? 'http://localhost:3401';

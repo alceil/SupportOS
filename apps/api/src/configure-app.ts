@@ -4,6 +4,7 @@ import { Logger } from '@supportos/platform';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { ApiEnv } from './env.js';
+import { SocketAdapter } from './realtime/socket.adapter.js';
 
 /** HTTP setup shared by main.ts and the integration tests, so both run the same app. */
 export function configureApp(app: NestExpressApplication, env: ApiEnv): void {
@@ -12,8 +13,9 @@ export function configureApp(app: NestExpressApplication, env: ApiEnv): void {
   app.set('trust proxy', env.TRUST_PROXY);
   app.use(helmet());
   app.use(cookieParser());
+  app.useWebSocketAdapter(new SocketAdapter(app, env));
   // No credentials: the dashboard calls the API through its own origin, and the widget
-  // will send explicit tokens. No other site should ever act with a user's cookies.
+  // sends explicit tokens. No other site should ever act with a user's cookies.
   app.enableCors({
     origin: env.CORS_ORIGINS,
     exposedHeaders: ['x-request-id'],

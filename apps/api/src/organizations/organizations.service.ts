@@ -16,6 +16,7 @@ import {
 } from '@supportos/shared-types';
 import { AuditService } from '../audit/audit.service.js';
 import { page } from '../common/page.js';
+import { releaseConversations } from '../support/conversations.service.js';
 import { releaseTickets } from '../support/ticket-changes.js';
 import type { OrganizationContext } from './access.guard.js';
 
@@ -98,6 +99,9 @@ export class OrganizationsService {
       if (member.role === role) return;
       if (member.role === 'OWNER') await this.assertAnotherOwner(tx, ctx);
       await tx.organizationMember.update({ where: { id: member.id }, data: { role } });
+      if (!hasPermission(role, 'conversation:write')) {
+        await releaseConversations(tx, ctx.organizationId, member.userId);
+      }
       if (!hasPermission(role, 'ticket:write')) {
         await releaseTickets(tx, ctx, { assigneeId: member.userId });
       }
@@ -116,6 +120,7 @@ export class OrganizationsService {
       const member = await this.lockMember(tx, ctx, memberId);
       assertCanManage(ctx.role, member.role);
       if (member.role === 'OWNER') await this.assertAnotherOwner(tx, ctx);
+      await releaseConversations(tx, ctx.organizationId, member.userId);
       await releaseTickets(tx, ctx, { assigneeId: member.userId });
       await tx.organizationMember.delete({ where: { id: member.id } });
       await this.audit.record(tx, {

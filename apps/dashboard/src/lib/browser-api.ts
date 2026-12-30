@@ -12,16 +12,18 @@ export class ApiError extends Error {
 
 /** Calls the API from the browser. Cookies are attached automatically (same origin). */
 export async function api<T = void>(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<T> {
+  const isFile = body instanceof Blob;
+  const type = isFile ? 'application/octet-stream' : 'application/json';
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { 'content-type': type },
+      body: isFile || body === undefined ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
@@ -43,6 +45,10 @@ function safeJson(text: string): unknown {
     return null;
   }
 }
+
+/** Whether the same request could still succeed: no connection, overload, or our fault. */
+export const canRetry = (error: unknown) =>
+  !(error instanceof ApiError) || error.status === 0 || error.status === 429 || error.status >= 500;
 
 export const errorMessage = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Something went wrong. Try again.';

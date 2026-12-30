@@ -10,6 +10,8 @@ export type AuditAction =
   | 'session.refresh_token_reused'
   | 'organization.created'
   | 'organization.updated'
+  | 'chat.enabled'
+  | 'chat.disabled'
   | 'member.role_changed'
   | 'member.removed'
   | 'invitation.created'

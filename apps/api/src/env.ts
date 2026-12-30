@@ -4,6 +4,7 @@ import {
   mailKeySchema,
   portSchema,
   postgresUrlSchema,
+  storageEnv,
   UNSAFE_MAIL_KEY,
 } from '@supportos/platform';
 import { z } from 'zod';
@@ -22,6 +23,7 @@ export const apiEnvSchema = baseEnvSchema
       .pipe(z.array(z.url()).min(1)),
     TRUST_PROXY: z.string().default('loopback'),
     MAIL_ENCRYPTION_KEY: mailKeySchema,
+    ...storageEnv,
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.JWT_SECRET !== DEVELOPMENT_SECRET, {
     path: ['JWT_SECRET'],

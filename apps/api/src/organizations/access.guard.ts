@@ -25,6 +25,17 @@ export interface OrganizationContext {
   role: Role;
 }
 
+export async function findMembership(
+  db: PrismaService,
+  organizationId: string,
+  userId: string,
+): Promise<OrganizationContext | null> {
+  const member = await db.asUser(userId, (tx) =>
+    tx.organizationMember.findFirst({ where: { organizationId, userId } }),
+  );
+  return member && { organizationId, userId, role: member.role };
+}
+
 type OrganizationRequest = AuthenticatedRequest & { organization?: OrganizationContext };
 
 /**
@@ -53,11 +64,7 @@ export class OrganizationAccessGuard implements CanActivate {
     }
 
     const membership = z.uuid().safeParse(organizationId).success
-      ? await this.db.asUser(principal.id, (tx) =>
-          tx.organizationMember.findFirst({
-            where: { organizationId: String(organizationId), userId: principal.id },
-          }),
-        )
+      ? await findMembership(this.db, String(organizationId), principal.id)
       : null;
     // 404 and not 403: outsiders should not learn which organizations exist.
     if (!membership) {
@@ -69,11 +76,7 @@ export class OrganizationAccessGuard implements CanActivate {
         message: 'Your role does not allow this.',
       });
     }
-    request.organization = {
-      organizationId: membership.organizationId,
-      userId: principal.id,
-      role: membership.role,
-    };
+    request.organization = membership;
     return true;
   }
 }

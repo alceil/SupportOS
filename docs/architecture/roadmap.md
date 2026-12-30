@@ -42,4 +42,4 @@ Message attachments move to Phase 4, where the chat that uploads them is built.
 
 ## Main dependencies
 
-NestJS 12, Next.js 16, React 19, Prisma 7, PostgreSQL 17 with pgvector, Redis 7.4, RabbitMQ 4, and Node 24. LangGraph, LangChain and provider SDKs are added in Phases 8 and 9. Phase 7 needs S3-compatible storage and an embedding provider key.
+NestJS 12, Next.js 16, React 19, Prisma 7, PostgreSQL 17 with pgvector, Redis 7.4, RabbitMQ 4, and Node 24. LangGraph, LangChain and provider SDKs are added in Phases 8 and 9. Phase 4 added S3-compatible storage. Phase 7 needs an embedding provider key.

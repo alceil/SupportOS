@@ -123,6 +123,39 @@ describe('Tenant isolation in the database', () => {
     });
   });
 
+  it('cannot change, move or delete a file once its message is sent', async () => {
+    const file = await db.asTenant(orgA, async (tx) => {
+      const customer = await tx.customer.create({ data: { organizationId: orgA, name: 'Fay' } });
+      const conversation = await tx.conversation.create({
+        data: { organizationId: orgA, customerId: customer.id },
+      });
+      const base = { organizationId: orgA, conversationId: conversation.id };
+      const { id: messageId } = await tx.message.create({
+        data: { ...base, sequence: 1, author: 'CUSTOMER', body: '', clientMessageId: randomUUID() },
+      });
+      return tx.messageAttachment.create({
+        data: { ...base, messageId, fileName: 'a.txt', contentType: 'text/plain', size: 1 },
+      });
+    });
+    const where = { id: file.id };
+    const changed = await db.asTenant(orgA, (tx) =>
+      tx.messageAttachment.updateMany({ where, data: { messageId: null } }),
+    );
+    expect(changed.count).toBe(0);
+    const renamed = db.asTenant(orgA, (tx) =>
+      tx.messageAttachment.updateMany({ where, data: { fileName: 'b.txt' } }),
+    );
+    await expect(renamed).rejects.toThrow(/permission denied/);
+    for (const deletion of [
+      db.asTenant(orgA, (tx) => tx.messageAttachment.deleteMany({ where })),
+      db.asAttachmentCleanup((tx) => tx.messageAttachment.deleteMany({ where })),
+    ]) {
+      expect((await deletion).count).toBe(0);
+    }
+    // And another tenant cannot see it at all.
+    expect(await db.asTenant(orgB, (tx) => tx.messageAttachment.findMany({ where }))).toEqual([]);
+  });
+
   it('has row-level security on every table with an organization_id', async () => {
     const unprotected = await db.$queryRaw<{ relname: string }[]>`
       SELECT c.relname FROM pg_class c

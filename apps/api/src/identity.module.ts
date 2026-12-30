@@ -27,6 +27,7 @@ export class IdentityModule {
   static forRoot(env: ApiEnv): DynamicModule {
     return {
       module: IdentityModule,
+      global: true,
       controllers: [
         AuthController,
         OrganizationsController,
@@ -50,6 +51,7 @@ export class IdentityModule {
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: OrganizationAccessGuard },
       ],
+      exports: [API_ENV, RateLimiter, AuditService, AccessTokenService, SessionService],
     };
   }
 }

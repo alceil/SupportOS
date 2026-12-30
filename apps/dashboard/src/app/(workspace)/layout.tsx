@@ -13,7 +13,9 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           <OrganizationSwitcher organizations={user.organizations} current={organization.id} />
           <nav aria-label="Main" className="flex flex-1 flex-wrap">
             <NavLink href="/dashboard">Dashboard</NavLink>
+            <NavLink href="/inbox">Inbox</NavLink>
             <NavLink href="/settings/members">Members</NavLink>
+            <NavLink href="/settings/chat">Chat</NavLink>
             <NavLink href="/settings/security">Security</NavLink>
           </nav>
           <SignOutButton />

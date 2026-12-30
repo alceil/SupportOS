@@ -1,74 +1,66 @@
 import { Injectable } from '@nestjs/common';
-import { enqueue, type Prisma, PrismaService, type Transaction } from '@supportos/database';
+import {
+  type MessageAuthor,
+  type Prisma,
+  PrismaService,
+  type Transaction,
+} from '@supportos/database';
 import {
   type ConversationQuery,
   type ConversationStatus,
+  hasPermission,
   type MessageInput,
   type MessageQuery,
   type StartConversationInput,
-  statusAfterCustomerMessage,
 } from '@supportos/shared-types';
-import { isUniqueViolation } from '../common/database-errors.js';
 import { page } from '../common/page.js';
 import type { OrganizationContext } from '../organizations/access.guard.js';
+import { PresenceService } from '../realtime/presence.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import { conflict, notFound } from './errors.js';
-import { changeStatus, lockTicket } from './ticket-changes.js';
+import { lockMember, MessagesService, type Participant } from './messages.service.js';
 
 const DETAILS = {
   customer: { select: { id: true, name: true } },
+  assignee: { select: { id: true, name: true } },
   tickets: { select: { id: true, number: true, status: true }, orderBy: { number: 'desc' } },
 } satisfies Prisma.ConversationInclude;
 
-const MESSAGE = {
-  id: true,
-  conversationId: true,
-  sequence: true,
-  author: true,
-  body: true,
-  clientMessageId: true,
-  createdAt: true,
-  recordedBy: { select: { id: true, name: true } },
-} satisfies Prisma.MessageSelect;
+const participant = ({ organizationId, userId }: OrganizationContext): Participant => ({
+  organizationId,
+  userId,
+});
 
 @Injectable()
 export class ConversationsService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(
+    private readonly db: PrismaService,
+    private readonly messages: MessagesService,
+    private readonly realtime: RealtimeService,
+    private readonly presence: PresenceService,
+  ) {}
 
   /** Repeating the request with the same clientMessageId returns the same conversation. */
   async start(ctx: OrganizationContext, input: StartConversationInput) {
-    const { organizationId } = ctx;
-    const earlier = await this.findStarted(ctx, input);
-    if (earlier) return earlier;
-    try {
-      return await this.db.asTenant(organizationId, async (tx) => {
-        const customer = await tx.customer.findFirst({
-          where: { id: input.customerId, organizationId },
-        });
-        if (!customer) throw notFound('Customer');
-        const { id } = await tx.conversation.create({
-          data: { organizationId, customerId: customer.id },
-        });
-        await this.append(tx, ctx, id, input.message);
-        return this.load(tx, ctx, id);
-      });
-    } catch (error) {
-      // The same request arrived twice at once, and the other one won.
-      const winner = isUniqueViolation(error) ? await this.findStarted(ctx, input) : null;
-      if (winner) return winner;
-      throw error;
-    }
+    const started = await this.db.asTenant(ctx.organizationId, async (tx) => {
+      const who = participant(ctx);
+      const id = await this.messages.start(tx, who, input.customerId, input.message);
+      return this.load(tx, ctx, id);
+    });
+    return this.announce(ctx, started);
   }
 
   /** Most recently active first. */
   async list(ctx: OrganizationContext, query: ConversationQuery) {
     const { organizationId } = ctx;
     const [lastMessageAt, id] = query.cursor ?? [];
-    const rows = await this.db.asTenant(organizationId, (tx) =>
-      tx.conversation.findMany({
+    const { rows, last } = await this.db.asTenant(organizationId, async (tx) => {
+      const rows = await tx.conversation.findMany({
         where: {
           organizationId,
           status: query.status,
           customerId: query.customerId,
+          assigneeId: query.assigneeId === 'none' ? null : query.assigneeId,
           ...(lastMessageAt && {
             OR: [{ lastMessageAt: { lt: lastMessageAt } }, { lastMessageAt, id: { lt: id } }],
           }),
@@ -76,149 +68,97 @@ export class ConversationsService {
         include: DETAILS,
         orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,
-      }),
-    );
+      });
+      return { rows, last: await this.lastMessages(tx, rows) };
+    });
     const { items, nextCursor } = page(
       rows,
       query.limit,
       (c) => `${c.lastMessageAt.toISOString()}_${c.id}`,
     );
-    return { items: items.map(present), nextCursor };
+    return {
+      items: await this.withPresence(
+        ctx,
+        items.map((c) => present(c, last)),
+      ),
+      nextCursor,
+    };
   }
 
   async get(ctx: OrganizationContext, id: string) {
-    return this.db.asTenant(ctx.organizationId, (tx) => this.load(tx, ctx, id));
+    const found = await this.db.asTenant(ctx.organizationId, (tx) => this.load(tx, ctx, id));
+    return (await this.withPresence(ctx, [found]))[0];
   }
 
   async setStatus(ctx: OrganizationContext, id: string, status: ConversationStatus) {
-    return this.db.asTenant(ctx.organizationId, async (tx) => {
+    const changed = await this.db.asTenant(ctx.organizationId, async (tx) => {
       await tx.conversation.updateMany({
         where: { id, organizationId: ctx.organizationId },
         data: { status },
       });
       return this.load(tx, ctx, id);
     });
+    return this.announce(ctx, changed);
   }
 
   async send(ctx: OrganizationContext, id: string, input: MessageInput) {
-    return this.db.asTenant(ctx.organizationId, (tx) => this.append(tx, ctx, id, input));
-  }
-
-  /** Oldest first, starting after a sequence number the caller already has. */
-  async messages(ctx: OrganizationContext, id: string, { after, limit }: MessageQuery) {
-    const rows = await this.db.asTenant(ctx.organizationId, async (tx) => {
-      await this.load(tx, ctx, id);
-      return tx.message.findMany({
-        where: {
-          organizationId: ctx.organizationId,
-          conversationId: id,
-          sequence: { gt: after },
-        },
-        select: MESSAGE,
-        orderBy: { sequence: 'asc' },
-        take: limit + 1,
-      });
-    });
-    return page(rows, limit, (message) => message.sequence);
-  }
-
-  /**
-   * Saves a message. The conversation row is locked first, so messages are numbered in
-   * the order they commit: whoever sees number 5 can already read 1 to 4.
-   */
-  private async append(
-    tx: Transaction,
-    ctx: OrganizationContext,
-    conversationId: string,
-    input: MessageInput,
-  ) {
-    const { organizationId } = ctx;
-    // Not plain FOR UPDATE, which would also block creating a ticket for the conversation.
-    const locked = await tx.$queryRaw<unknown[]>`
-      SELECT 1 FROM conversations
-      WHERE id = ${conversationId}::uuid AND organization_id = ${organizationId}::uuid
-      FOR NO KEY UPDATE`;
-    if (locked.length === 0) throw notFound('Conversation');
-
-    const { clientMessageId, author, body } = input;
-    const earlier = await tx.message.findFirst({
-      where: { organizationId, clientMessageId },
-      select: MESSAGE,
-    });
-    if (earlier) {
-      const isRetry =
-        earlier.conversationId === conversationId &&
-        earlier.author === author &&
-        earlier.body === body;
-      if (isRetry) return earlier;
-      throw conflict('MESSAGE_ID_REUSED', 'This message ID was used for a different message.');
-    }
-
-    const createdAt = new Date();
-    const { lastMessageSequence: sequence } = await tx.conversation.update({
-      where: { id: conversationId },
-      data: {
-        lastMessageSequence: { increment: 1 },
-        lastMessageAt: createdAt,
-        status: 'OPEN',
-      },
-    });
-    const message = await tx.message.create({
-      data: {
-        organizationId,
-        conversationId,
-        sequence,
-        author,
-        body,
-        clientMessageId,
-        createdAt,
-        recordedByUserId: ctx.userId,
-      },
-      select: MESSAGE,
-    });
-    await enqueue(tx, {
-      type: 'message.created',
-      organizationId,
-      payload: { conversationId, messageId: message.id, sequence },
-    });
-    if (author === 'CUSTOMER') await this.wakeTickets(tx, organizationId, conversationId);
+    const { message, conversation } = await this.db.asTenant(ctx.organizationId, async (tx) => ({
+      message: await this.messages.append(tx, participant(ctx), id, input),
+      conversation: await this.load(tx, ctx, id),
+    }));
+    this.realtime.conversationChanged(ctx.organizationId, id, conversation.customer.id);
     return message;
   }
 
-  /** A customer's reply ends the wait for it, or reopens what was thought to be solved. */
-  private async wakeTickets(tx: Transaction, organizationId: string, conversationId: string) {
-    const actor = { organizationId, userId: null };
-    const tickets = await tx.ticket.findMany({
-      where: {
-        organizationId,
-        status: { not: 'CLOSED' },
-        OR: [{ conversationId }, { mergedFrom: { some: { conversationId } } }],
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' }, // The lock order used everywhere.
-    });
-    for (const { id } of tickets) {
-      const ticket = await lockTicket(tx, actor, id);
-      const status = statusAfterCustomerMessage(ticket.status);
-      if (status) await changeStatus(tx, actor, ticket, status);
-    }
+  /** Messages after the last one the caller has, with the conversation as it is now. */
+  async thread(ctx: OrganizationContext, id: string, query: MessageQuery) {
+    const { conversation, page } = await this.db.asTenant(ctx.organizationId, async (tx) => ({
+      conversation: await this.load(tx, ctx, id),
+      page: await this.messages.list(tx, id, query),
+    }));
+    return { ...page, conversation: (await this.withPresence(ctx, [conversation]))[0] };
   }
 
-  private async findStarted(ctx: OrganizationContext, input: StartConversationInput) {
-    const { clientMessageId } = input.message;
-    return this.db.asTenant(ctx.organizationId, async (tx) => {
-      const message = await tx.message.findFirst({
-        where: { organizationId: ctx.organizationId, clientMessageId },
-        include: { conversation: true },
+  /** `assigneeId` null hands the conversation back to everyone. */
+  async assign(ctx: OrganizationContext, id: string, assigneeId: string | null) {
+    const changed = await this.db.asTenant(ctx.organizationId, async (tx) => {
+      if (assigneeId) {
+        const role = await lockMember(tx, ctx.organizationId, assigneeId);
+        if (!hasPermission(role, 'conversation:write')) {
+          throw conflict('CANNOT_BE_ASSIGNED', 'This person’s role does not allow replying.');
+        }
+      }
+      await tx.conversation.updateMany({
+        where: { id, organizationId: ctx.organizationId },
+        data: { assigneeId },
       });
-      if (!message) return null;
-      const isRetry =
-        message.sequence === 1 &&
-        message.conversation.customerId === input.customerId &&
-        message.body === input.message.body;
-      if (isRetry) return this.load(tx, ctx, message.conversationId);
-      throw conflict('MESSAGE_ID_REUSED', 'This message ID was used for a different message.');
+      return this.load(tx, ctx, id);
     });
+    return this.announce(ctx, changed);
+  }
+
+  async markRead(ctx: OrganizationContext, id: string, sequence: number): Promise<void> {
+    const customerId = await this.db.asTenant(ctx.organizationId, async (tx) => {
+      if (!(await this.messages.markRead(tx, participant(ctx), id, sequence))) return null;
+      return (await this.load(tx, ctx, id)).customer.id;
+    });
+    if (customerId) this.realtime.conversationChanged(ctx.organizationId, id, customerId);
+  }
+
+  /** After the commit, never before: whoever is told will read the database at once. */
+  private async announce(ctx: OrganizationContext, conversation: Loaded) {
+    const { id, customer } = conversation;
+    this.realtime.conversationChanged(ctx.organizationId, id, customer.id);
+    return (await this.withPresence(ctx, [conversation]))[0];
+  }
+
+  private async withPresence(ctx: OrganizationContext, conversations: Loaded[]) {
+    const ids = conversations.map((c) => c.customer.id);
+    const online = await this.presence.online(ctx.organizationId, 'customer', ids);
+    return conversations.map((c) => ({
+      ...c,
+      customer: { ...c.customer, online: online.has(c.customer.id) },
+    }));
   }
 
   private async load(tx: Transaction, ctx: OrganizationContext, id: string) {
@@ -227,16 +167,55 @@ export class ConversationsService {
       include: DETAILS,
     });
     if (!conversation) throw notFound('Conversation');
-    return present(conversation);
+    return present(conversation, await this.lastMessages(tx, [conversation]));
+  }
+
+  /** The newest message of each, found through the unique (conversation, sequence) index. */
+  private async lastMessages(tx: Transaction, conversations: Row[]) {
+    const messages = await tx.message.findMany({
+      where: {
+        OR: conversations.map((c) => ({
+          conversationId: c.id,
+          sequence: c.lastMessageSequence,
+        })),
+      },
+      select: { conversationId: true, author: true, body: true },
+    });
+    return new Map(messages.map((m) => [m.conversationId, m]));
   }
 }
 
-const present = (c: Prisma.ConversationGetPayload<{ include: typeof DETAILS }>) => ({
-  id: c.id,
-  status: c.status,
-  customer: c.customer,
-  tickets: c.tickets,
-  lastMessageSequence: c.lastMessageSequence,
-  lastMessageAt: c.lastMessageAt,
-  createdAt: c.createdAt,
-});
+/**
+ * Takes conversations away from someone who can no longer answer them, so they show up as
+ * unassigned. Expects the member to be locked, and runs before `releaseTickets`.
+ */
+export async function releaseConversations(tx: Transaction, organizationId: string, from: string) {
+  await tx.conversation.updateMany({
+    where: { organizationId, assigneeId: from },
+    data: { assigneeId: null },
+  });
+}
+
+const PREVIEW_LENGTH = 200;
+
+type Row = Prisma.ConversationGetPayload<{ include: typeof DETAILS }>;
+type Loaded = ReturnType<typeof present>;
+
+const present = (c: Row, last: Map<string, { author: MessageAuthor; body: string }>) => {
+  const message = last.get(c.id);
+  return {
+    id: c.id,
+    status: c.status,
+    customer: c.customer,
+    assignee: c.assignee,
+    tickets: c.tickets,
+    lastMessage: message
+      ? { author: message.author, body: message.body.slice(0, PREVIEW_LENGTH) }
+      : null,
+    lastMessageSequence: c.lastMessageSequence,
+    customerReadSequence: c.customerReadSequence,
+    agentReadSequence: c.agentReadSequence,
+    lastMessageAt: c.lastMessageAt,
+    createdAt: c.createdAt,
+  };
+};

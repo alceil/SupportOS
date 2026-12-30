@@ -24,7 +24,7 @@ sequenceDiagram
   D-->>B: only that tenant's rows
 ```
 
-The guards are global, so a new route is protected unless it opts out with `@Public()`. A route with an `:organizationId` but no `@RequirePermission` fails with an error instead of running unprotected.
+The guards are global, so a new route is protected unless it opts out with `@Public()`. Customers in the chat widget have their own guard and token ([how](chat.md#who-is-a-customer)). A route with an `:organizationId` but no `@RequirePermission` fails with an error instead of running unprotected.
 
 ## Concepts
 
@@ -34,7 +34,7 @@ A signed JWT (the access token) identifies the person for 10 minutes. A random r
 
 **Trade-off.** JWTs are often chosen to avoid a database lookup. We look up the session on every request anyway, so signing out and role changes apply immediately. The signature still lets us reject forged tokens without touching the database. If the lookup becomes a bottleneck, cache it briefly in Redis.
 
-**Alternative.** One opaque session cookie would be simpler and nearly equivalent for the dashboard. The brief asks for JWTs, and Phase 4's socket connections and the widget will use the same signing service.
+**Alternative.** One opaque session cookie would be simpler and nearly equivalent for the dashboard. The brief asks for JWTs, and the short-lived tokens that open sockets use the same signing service.
 
 ### Refresh token rotation
 

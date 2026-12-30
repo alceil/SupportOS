@@ -61,7 +61,7 @@ A phone loses signal after sending a message. Did it arrive? The only safe answe
 
 ### Message sequence numbers
 
-Messages in a conversation are numbered 1, 2, 3 under a lock on the conversation. Timestamps cannot do this: two messages can share one, and a transaction that started earlier can commit later. With gapless numbers, a client that has message 7 asks for `?after=7` and knows it missed nothing. Phase 4's reconnection depends on it. The cost is that messages in _one_ conversation are saved one at a time.
+Messages in a conversation are numbered 1, 2, 3 under a lock on the conversation. Timestamps cannot do this: two messages can share one, and a transaction that started earlier can commit later. With gapless numbers, a client that has message 7 asks for `?after=7` and knows it missed nothing. [Live chat](chat.md) depends on it. The cost is that messages in _one_ conversation are saved one at a time.
 
 ### Keyset pagination
 

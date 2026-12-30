@@ -10,32 +10,35 @@ flowchart LR
   Widget -->|HTTP + Socket.IO| API
   API --> PG[(PostgreSQL + pgvector)]
   API --> Redis[(Redis)]
+  API --> Files[(S3-compatible storage)]
   API -->|outbox| MQ{{RabbitMQ}}
   MQ --> AI[AI worker :4410<br/>LangGraph]
   MQ --> BG[Background worker :4420<br/>outbox relay, email; later SLA, ingestion]
   AI -->|validated tool calls| API
   AI --> LLM[LLM providers]
   BG --> PG
+  BG --> Files
 ```
 
-The outbox and the background worker's email delivery work as of Phase 3 ([how](tickets.md#reliable-messaging)). Socket.IO, tool calls and LLM providers arrive in later phases.
+The outbox and the background worker's email delivery work as of Phase 3 ([how](tickets.md#reliable-messaging)). Chat over HTTP and Socket.IO works as of Phase 4 ([how](chat.md)). Tool calls and LLM providers arrive in later phases.
 
 ## Rules the structure enforces
 
 - **Only application services change business data.** The AI worker has no `DATABASE_URL`, so it cannot bypass the API ([ADR 0003](../decisions/0003-ai-worker-has-no-database-access.md)).
 - **PostgreSQL is the source of truth.** Losing Redis may cost performance or presence, never messages or tickets.
-- **A socket event is a hint, not a record.** Messages are saved before they are acknowledged (Phase 4).
+- **A socket event is a hint, not a record.** Messages are saved before they are acknowledged, and sockets only say that something changed ([ADR 0007](../decisions/0007-sockets-carry-no-messages.md)).
 - **Tenant identity comes from the verified token**, never from a request parameter (Phase 2).
 
 ## Packages
 
-| Package                  | Purpose                                                 |
-| ------------------------ | ------------------------------------------------------- |
-| `packages/shared-types`  | Zod schemas for data that crosses the network           |
-| `packages/platform`      | Env validation, logging, Redis, RabbitMQ, health checks |
-| `packages/database`      | Prisma schema, migrations and client                    |
-| `packages/eslint-config` | Lint rules for Node and Next.js                         |
-| `packages/tsconfig`      | Compiler settings for Node and Next.js                  |
+| Package                  | Purpose                                                          |
+| ------------------------ | ---------------------------------------------------------------- |
+| `packages/shared-types`  | Zod schemas for data that crosses the network                    |
+| `packages/platform`      | Env validation, logging, Redis, RabbitMQ, storage, health checks |
+| `packages/chat-client`   | Keeps a conversation in step with the server, in browsers        |
+| `packages/database`      | Prisma schema, migrations and client                             |
+| `packages/eslint-config` | Lint rules for Node and Next.js                                  |
+| `packages/tsconfig`      | Compiler settings for Node and Next.js                           |
 
 `platform` and `database` are additions to the suggested layout: three processes need the same infrastructure code. `ai-core` (Phase 8) and `ui` (when the widget and dashboard first share a component) will be created when they have real content.
 

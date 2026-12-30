@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { emailSchema } from './auth.js';
+import { attachmentIdsSchema, messageBodySchema, requireContent } from './chat.js';
 import { textSchema } from './text.js';
 
 /** Newest first, continuing after the given ID. */
@@ -37,13 +38,17 @@ export const customerQuerySchema = pageQuerySchema.extend({
 });
 export type CustomerQuery = z.infer<typeof customerQuerySchema>;
 
-export const messageInputSchema = z.object({
-  /** CUSTOMER records something the customer said elsewhere, such as on the phone. */
-  author: z.enum(['CUSTOMER', 'AGENT']).default('AGENT'),
-  body: textSchema(10_000, 'Write a message'),
-  /** Generate once per message and send it again when retrying. */
-  clientMessageId: z.uuid(),
-});
+export const messageInputSchema = z
+  .object({
+    /** CUSTOMER records something the customer said elsewhere, such as on the phone. */
+    author: z.enum(['CUSTOMER', 'AGENT']).default('AGENT'),
+    body: messageBodySchema,
+    /** Generate once per message and send it again when retrying. */
+    clientMessageId: z.uuid(),
+    /** Files uploaded beforehand by the same person. */
+    attachmentIds: attachmentIdsSchema,
+  })
+  .refine(...requireContent);
 export type MessageInput = z.infer<typeof messageInputSchema>;
 
 export const startConversationSchema = z.object({
@@ -59,6 +64,7 @@ export type ConversationStatus = z.infer<typeof conversationStatusSchema>;
 export const conversationQuerySchema = z.object({
   status: conversationStatusSchema.optional(),
   customerId: z.uuid().optional(),
+  assigneeId: z.union([z.uuid(), z.literal('none')]).optional(),
   /** `nextCursor` from the previous page. */
   cursor: z
     .string()
@@ -75,3 +81,13 @@ export const messageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 export type MessageQuery = z.infer<typeof messageQuerySchema>;
+
+export const assignConversationSchema = z.object({ assigneeId: z.uuid().nullable() });
+export const markReadSchema = z.object({ sequence: z.int().min(0).max(2_147_483_647) });
+export const availabilitySchema = z.object({ acceptsChats: z.boolean() });
+export const chatSettingsSchema = z.object({ enabled: z.boolean() });
+
+export const agentListSchema = z.array(
+  z.object({ id: z.uuid(), name: z.string(), online: z.boolean(), acceptsChats: z.boolean() }),
+);
+export type SupportAgent = z.infer<typeof agentListSchema>[number];

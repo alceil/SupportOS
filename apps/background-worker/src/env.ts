@@ -4,6 +4,7 @@ import {
   mailKeySchema,
   portSchema,
   postgresUrlSchema,
+  storageEnv,
   UNSAFE_MAIL_KEY,
 } from '@supportos/platform';
 import { z } from 'zod';
@@ -13,6 +14,7 @@ export const backgroundWorkerEnvSchema = baseEnvSchema
     BACKGROUND_WORKER_PORT: portSchema.default(4420),
     DATABASE_URL: postgresUrlSchema,
     MAIL_ENCRYPTION_KEY: mailKeySchema,
+    ...storageEnv,
     SMTP_URL: z.url(),
     MAIL_FROM: z.string().min(3),
   })

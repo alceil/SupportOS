@@ -1,9 +1,20 @@
-// The iframe document. Chat arrives in Phase 4 and the embed script in Phase 14.
-export default function WidgetPage() {
+import { z } from 'zod';
+import { Widget } from './widget';
+
+/** The iframe document. The script that embeds it in other sites arrives in Phase 14. */
+export default async function WidgetPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const organization = z.uuid().safeParse((await searchParams).organization);
+  if (!organization.success) {
+    return <p className="p-6 text-center text-sm">This chat address is not complete.</p>;
+  }
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-1 p-6 text-center">
-      <h1 className="text-base font-semibold">Support chat</h1>
-      <p className="text-sm opacity-70">Chat is not available yet.</p>
-    </main>
+    <Widget
+      apiUrl={process.env.API_PUBLIC_URL ?? 'http://localhost:4400'}
+      organizationId={organization.data}
+    />
   );
 }

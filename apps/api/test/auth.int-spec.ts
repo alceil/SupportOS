@@ -27,6 +27,7 @@ describe('Authentication', () => {
       if (response.status !== 401) open.push(name);
     }
     expect(open.sort()).toEqual([
+      'GET /api/chat/organizations/{id}',
       'GET /health/live',
       'GET /health/ready',
       'POST /api/auth/forgot-password',
@@ -36,6 +37,7 @@ describe('Authentication', () => {
       'POST /api/auth/resend-verification',
       'POST /api/auth/reset-password',
       'POST /api/auth/verify-email',
+      'POST /api/chat/sessions',
       'POST /api/invitations/preview',
       'POST /api/invitations/register',
     ]);

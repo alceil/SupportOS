@@ -2,4 +2,10 @@
 
 :root {
   color-scheme: light dark;
+  --accent: light-dark(oklch(0.42 0.12 255), oklch(0.8 0.09 255));
+  --on-accent: light-dark(oklch(1 0 0), oklch(0.2 0.03 255));
+}
+
+button {
+  cursor: pointer;
 }

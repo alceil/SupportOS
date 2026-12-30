@@ -10,3 +10,4 @@ export * from './rabbitmq/rabbitmq.module.js';
 export * from './rabbitmq/consumer.js';
 export * from './health/health.service.js';
 export * from './health/health.module.js';
+export * from './storage/storage.module.js';

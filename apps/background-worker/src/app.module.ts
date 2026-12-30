@@ -7,6 +7,7 @@ import {
   RabbitMqService,
   RedisModule,
   RedisService,
+  StorageModule,
 } from '@supportos/platform';
 import { CleanupService } from './cleanup.service.js';
 import { BACKGROUND_WORKER_ENV, type BackgroundWorkerEnv } from './env.js';
@@ -24,6 +25,7 @@ export class AppModule {
         DatabaseModule.forRoot(env.DATABASE_URL),
         RedisModule.forRoot(env.REDIS_URL),
         RabbitMqModule.forRoot(env.RABBITMQ_URL),
+        StorageModule.forRoot(env),
         HealthModule.forRoot('background-worker', [PrismaService, RedisService, RabbitMqService]),
       ],
       providers: [

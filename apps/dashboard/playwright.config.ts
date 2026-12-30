@@ -9,11 +9,15 @@ const DASHBOARD = 'http://localhost:3490';
 const API = 'http://localhost:4490';
 const databaseUrl = new URL(process.env.DATABASE_URL ?? '');
 databaseUrl.pathname += '_test';
+const brokerUrl = new URL(process.env.RABBITMQ_URL ?? '');
+brokerUrl.pathname = '/supportos_test';
 
 const env = {
   ...(process.env as Record<string, string>),
   DATABASE_URL: databaseUrl.href,
+  RABBITMQ_URL: brokerUrl.href,
   API_PORT: '4490',
+  BACKGROUND_WORKER_PORT: '4491',
   API_INTERNAL_URL: API,
   DASHBOARD_URL: DASHBOARD,
   LOG_LEVEL: 'warn',
@@ -36,6 +40,13 @@ export default defineConfig({
   // Needs `pnpm build` and the containers. These start the production builds.
   webServer: [
     { command: 'node dist/main.js', cwd: '../api', url: `${API}/health/ready`, env },
+    // Delivers the emails the tests wait for.
+    {
+      command: 'node dist/main.js',
+      cwd: '../background-worker',
+      url: 'http://localhost:4491/health/ready',
+      env,
+    },
     {
       command: 'pnpm exec next start -p 3490',
       url: `${DASHBOARD}/login`,

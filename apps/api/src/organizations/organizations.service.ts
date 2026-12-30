@@ -8,12 +8,15 @@ import {
 import { PrismaService, type Transaction } from '@supportos/database';
 import {
   type AssignableRole,
-  type AuditQuery,
   canManageRole,
+  hasPermission,
   type Member,
+  type PageQuery,
   type Role,
 } from '@supportos/shared-types';
 import { AuditService } from '../audit/audit.service.js';
+import { page } from '../common/page.js';
+import { releaseTickets } from '../support/ticket-changes.js';
 import type { OrganizationContext } from './access.guard.js';
 
 export function assertCanManage(actor: Role, ...targets: Role[]): void {
@@ -95,6 +98,9 @@ export class OrganizationsService {
       if (member.role === role) return;
       if (member.role === 'OWNER') await this.assertAnotherOwner(tx, ctx);
       await tx.organizationMember.update({ where: { id: member.id }, data: { role } });
+      if (!hasPermission(role, 'ticket:write')) {
+        await releaseTickets(tx, ctx, { assigneeId: member.userId });
+      }
       await this.audit.record(tx, {
         action: 'member.role_changed',
         organizationId: ctx.organizationId,
@@ -110,6 +116,7 @@ export class OrganizationsService {
       const member = await this.lockMember(tx, ctx, memberId);
       assertCanManage(ctx.role, member.role);
       if (member.role === 'OWNER') await this.assertAnotherOwner(tx, ctx);
+      await releaseTickets(tx, ctx, { assigneeId: member.userId });
       await tx.organizationMember.delete({ where: { id: member.id } });
       await this.audit.record(tx, {
         action: 'member.removed',
@@ -122,7 +129,7 @@ export class OrganizationsService {
   }
 
   /** Newest first. Pages by ID (UUIDv7 sorts by time), so new entries cannot shift pages. */
-  async auditLog(ctx: OrganizationContext, { cursor, limit }: AuditQuery) {
+  async auditLog(ctx: OrganizationContext, { cursor, limit }: PageQuery) {
     const rows = await this.db.asTenant(ctx.organizationId, (tx) =>
       tx.auditLog.findMany({
         where: { organizationId: ctx.organizationId, ...(cursor && { id: { lt: cursor } }) },
@@ -130,8 +137,7 @@ export class OrganizationsService {
         take: limit + 1,
       }),
     );
-    const items = rows.slice(0, limit);
-    return { items, nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null };
+    return page(rows, limit, (row) => row.id);
   }
 
   /**
@@ -140,6 +146,8 @@ export class OrganizationsService {
    */
   private async lockMember(tx: Transaction, ctx: OrganizationContext, memberId: string) {
     await tx.$queryRaw`SELECT 1 FROM organizations WHERE id = ${ctx.organizationId}::uuid FOR UPDATE`;
+    // Waits for anyone assigning this member a ticket right now, and stops new attempts.
+    await tx.$queryRaw`SELECT 1 FROM organization_members WHERE id = ${memberId}::uuid FOR UPDATE`;
     const member = await tx.organizationMember.findFirst({
       where: { id: memberId, organizationId: ctx.organizationId },
     });

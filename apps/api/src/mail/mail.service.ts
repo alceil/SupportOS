@@ -1,43 +1,32 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { describeError } from '@supportos/platform';
-import { createTransport, type Transporter } from 'nodemailer';
+import { Inject, Injectable } from '@nestjs/common';
+import { enqueue, type Transaction } from '@supportos/database';
+import { SealedBox } from '@supportos/platform';
+import type { Mail } from '@supportos/shared-types';
 import { API_ENV, type ApiEnv } from '../env.js';
-
-export interface Mail {
-  to: string;
-  subject: string;
-  text: string;
-}
 
 @Injectable()
 export class MailService {
-  private readonly logger = new Logger(MailService.name);
-  private readonly transport: Transporter;
+  private readonly box: SealedBox;
 
   constructor(@Inject(API_ENV) private readonly env: ApiEnv) {
-    this.transport = createTransport(env.SMTP_URL);
+    this.box = new SealedBox(env.MAIL_ENCRYPTION_KEY);
   }
 
   /**
-   * Sends in the background. Waiting would make requests that send an email slower than
-   * those that do not, revealing which addresses have accounts. If the process stops
-   * mid-send the email is lost and has to be requested again, until Phase 3 moves this
-   * to the outbox.
+   * Puts an email in the outbox; the background worker delivers it. Saved with the token
+   * it contains, so a link that works has always been emailed and the reverse. Encrypted,
+   * because tokens are otherwise only ever stored as hashes.
    */
-  send(mail: Mail): void {
-    void this.deliver(mail);
+  async send(tx: Transaction, mail: Mail, organizationId: string | null = null): Promise<void> {
+    await enqueue(tx, {
+      type: 'background.email',
+      organizationId,
+      payload: { sealed: this.box.seal(mail) },
+    });
   }
 
   /** Tokens go in the fragment, which browsers never send to servers or in Referer. */
   link(path: string, token: string): string {
     return `${this.env.DASHBOARD_URL}${path}#token=${token}`;
-  }
-
-  private async deliver(mail: Mail): Promise<void> {
-    try {
-      await this.transport.sendMail({ from: this.env.MAIL_FROM, ...mail });
-    } catch (error) {
-      this.logger.error(`Could not send "${mail.subject}": ${describeError(error)}`);
-    }
   }
 }

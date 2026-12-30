@@ -26,26 +26,34 @@ export class PrismaService extends PrismaClient implements OnApplicationShutdown
    * This scopes data; it does not authorize. Check membership before calling it.
    */
   asTenant<T>(organizationId: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
-    return this.withContext({ organizationId, userId: '' }, work);
+    return this.withContext({ organizationId }, work);
   }
 
   /** Runs `work` with access to one person's memberships and account events. */
   asUser<T>(userId: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
-    return this.withContext({ organizationId: '', userId }, work);
+    return this.withContext({ userId }, work);
+  }
+
+  /** Runs `work` with access to every tenant's outbox, and to no other tenant data. */
+  asOutboxRelay<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    // Long enough to wait for the broker to confirm a batch.
+    return this.withContext({ outboxRelay: true }, work, { timeout: 30_000 });
   }
 
   private withContext<T>(
-    context: { organizationId: string; userId: string },
+    context: { organizationId?: string; userId?: string; outboxRelay?: boolean },
     work: (tx: Transaction) => Promise<T>,
+    options?: { timeout: number },
   ): Promise<T> {
     return this.$transaction(async (tx) => {
       // `true` limits the setting to this transaction, so it cannot leak to the next
       // request that borrows the same pooled connection.
       await tx.$executeRaw`
-        SELECT set_config('app.organization_id', ${context.organizationId}, true),
-               set_config('app.user_id', ${context.userId}, true)`;
+        SELECT set_config('app.organization_id', ${context.organizationId ?? ''}, true),
+               set_config('app.user_id', ${context.userId ?? ''}, true),
+               set_config('app.outbox_relay', ${context.outboxRelay ? 'on' : ''}, true)`;
       return work(tx);
-    });
+    }, options);
   }
 
   /** Readiness includes pgvector: without it the schema is unusable. */

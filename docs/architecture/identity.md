@@ -74,6 +74,13 @@ Browsers attach cookies to requests that other sites trigger. `SameSite=Lax` sto
 | `member:read`         | Yes   | Yes   | Yes     | Yes   | Yes    |
 | `member:manage`       | Yes   | Yes   |         |       |        |
 | `audit:read`          | Yes   | Yes   |         |       |        |
+| `team:manage`         | Yes   | Yes   | Yes     |       |        |
+| `customer:read`       | Yes   | Yes   | Yes     | Yes   | Yes    |
+| `customer:write`      | Yes   | Yes   | Yes     | Yes   |        |
+| `conversation:read`   | Yes   | Yes   | Yes     | Yes   | Yes    |
+| `conversation:write`  | Yes   | Yes   | Yes     | Yes   |        |
+| `ticket:read`         | Yes   | Yes   | Yes     | Yes   | Yes    |
+| `ticket:write`        | Yes   | Yes   | Yes     | Yes   |        |
 
 Owners manage everyone. Admins manage only roles below their own. An organization always keeps at least one owner. `AI_AGENT` cannot be given to a person; Phase 9 will use it for workflows.
 
@@ -81,4 +88,5 @@ Owners manage everyone. Admins manage only roles below their own. An organizatio
 
 1. Give it an `organizationId`.
 2. In the migration, `GRANT` the operations `supportos_app` needs, enable row-level security, and add a policy. Without the grant, queries fail; a test fails if row-level security is missing.
-3. Query it inside `asTenant`.
+3. Include `organization_id` in foreign keys to other tenant tables. PostgreSQL checks foreign keys without applying row-level security, so a key on the ID alone would accept another tenant's row.
+4. Query it inside `asTenant`.

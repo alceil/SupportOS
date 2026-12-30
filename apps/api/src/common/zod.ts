@@ -1,5 +1,10 @@
-import { BadRequestException, Injectable, type PipeTransform } from '@nestjs/common';
-import { ApiBody } from '@nestjs/swagger';
+import {
+  applyDecorators,
+  BadRequestException,
+  Injectable,
+  type PipeTransform,
+} from '@nestjs/common';
+import { ApiBody, ApiQuery } from '@nestjs/swagger';
 import { z } from 'zod';
 
 /** Validates one input. The result holds only declared fields; anything extra is dropped. */
@@ -25,3 +30,15 @@ export const ApiZodBody = (schema: z.ZodType) =>
   ApiBody({
     schema: z.toJSONSchema(schema, { io: 'input', target: 'openapi-3.0' }) as BodySchema,
   });
+
+/** The same for optional query parameters. */
+export const ApiZodQuery = (schema: z.ZodObject) =>
+  applyDecorators(
+    ...Object.entries(schema.shape).map(([name, field]) =>
+      ApiQuery({
+        name,
+        required: false,
+        schema: z.toJSONSchema(field, { io: 'input', target: 'openapi-3.0' }) as BodySchema,
+      }),
+    ),
+  );

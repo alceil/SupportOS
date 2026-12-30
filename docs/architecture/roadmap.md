@@ -25,6 +25,8 @@ Phases follow the brief. "Exit check" is what must be demonstrated before moving
 
 Phases 6 to 9 need queues and the transactional outbox, which the brief puts in Phase 13. Agreed on 28 December 2026: the outbox and an idempotent consumer are built in Phase 3, and Phase 13 covers hardening (retry tiers, dead-letter replay, load tests). Adding an outbox later would mean rewriting every write path.
 
+Message attachments move to Phase 4, where the chat that uploads them is built.
+
 ## Risks
 
 | Risk                                      | Mitigation                                                                                            |

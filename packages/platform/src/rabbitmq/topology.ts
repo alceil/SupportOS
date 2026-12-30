@@ -27,7 +27,7 @@ export const DELIVERY_LIMIT = 5;
  */
 export const QUEUES = {
   ai: { name: 'supportos.ai', bindings: ['ai.#'] },
-  background: { name: 'supportos.background', bindings: ['background.#'] },
+  background: { name: 'supportos.background', bindings: ['background.#', 'ticket.assigned'] },
 } as const;
 
 export const deadLetterQueueName = (queue: string) => `${queue}.dlq`;

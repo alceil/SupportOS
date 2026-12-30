@@ -12,13 +12,13 @@ flowchart LR
   API --> Redis[(Redis)]
   API -->|outbox| MQ{{RabbitMQ}}
   MQ --> AI[AI worker :4410<br/>LangGraph]
-  MQ --> BG[Background worker :4420<br/>SLA, ingestion, notifications]
+  MQ --> BG[Background worker :4420<br/>outbox relay, email; later SLA, ingestion]
   AI -->|validated tool calls| API
   AI --> LLM[LLM providers]
   BG --> PG
 ```
 
-Phase 1 built the boxes and their connections. Socket.IO, the outbox, tool calls and LLM providers arrive in later phases.
+The outbox and the background worker's email delivery work as of Phase 3 ([how](tickets.md#reliable-messaging)). Socket.IO, tool calls and LLM providers arrive in later phases.
 
 ## Rules the structure enforces
 

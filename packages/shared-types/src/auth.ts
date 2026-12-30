@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { roleSchema } from './access.js';
+import { textSchema } from './text.js';
 
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email'));
 // Length matters more than composition rules (NIST 800-63B). The maximum stops very
@@ -9,7 +10,7 @@ export const newPasswordSchema = z
   .min(12, 'Use at least 12 characters')
   .max(128, 'Use at most 128 characters');
 const passwordSchema = z.string().min(1, 'Enter your password').max(128);
-const personNameSchema = z.string().trim().min(1, 'Enter your name').max(100);
+const personNameSchema = textSchema(100, 'Enter your name');
 const tokenSchema = z.string().min(20).max(200);
 
 export const registerSchema = z.object({

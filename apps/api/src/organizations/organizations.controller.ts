@@ -12,17 +12,17 @@ import {
 } from '@nestjs/common';
 import { ApiParam, ApiTags } from '@nestjs/swagger';
 import {
-  type AuditQuery,
-  auditQuerySchema,
   type AssignableRole,
   changeRoleSchema,
   type InviteInput,
   inviteSchema,
   organizationInputSchema,
+  type PageQuery,
+  pageQuerySchema,
 } from '@supportos/shared-types';
 import { CurrentPrincipal, type Principal } from '../auth/auth.guard.js';
 import { LimitByIp } from '../common/rate-limit.guard.js';
-import { ApiZodBody, ZodPipe } from '../common/zod.js';
+import { ApiZodBody, ApiZodQuery, ZodPipe } from '../common/zod.js';
 import {
   CurrentOrganization,
   type OrganizationContext,
@@ -130,9 +130,10 @@ export class OrganizationController {
 
   @RequirePermission('audit:read')
   @Get('audit-log')
+  @ApiZodQuery(pageQuerySchema)
   auditLog(
     @CurrentOrganization() ctx: OrganizationContext,
-    @Query(new ZodPipe(auditQuerySchema)) query: AuditQuery,
+    @Query(new ZodPipe(pageQuerySchema)) query: PageQuery,
   ) {
     return this.organizations.auditLog(ctx, query);
   }

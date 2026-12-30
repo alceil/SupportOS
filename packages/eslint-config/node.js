@@ -14,7 +14,13 @@ export default function nodeConfig(tsconfigRootDir) {
       ...tseslint.configs.disableTypeChecked,
       languageOptions: {
         parserOptions: { projectService: false, program: null, project: false },
-        globals: { console: 'readonly', process: 'readonly', URL: 'readonly' },
+        globals: {
+          console: 'readonly',
+          process: 'readonly',
+          URL: 'readonly',
+          Buffer: 'readonly',
+          fetch: 'readonly',
+        },
       },
     },
     {

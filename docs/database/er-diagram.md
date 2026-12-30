@@ -1,6 +1,6 @@
 # Target data model
 
-This is a design, not the current schema. Phase 1 contains only the migration that enables pgvector; each phase adds its own tables and may refine this diagram.
+This is the whole design. The tenancy and support tables exist as of Phase 3, except `MessageAttachment`, `ConversationSummary`, `SLAPolicy`, `SLATracking` and `Notification`. Each phase adds its own tables and may refine this diagram; `packages/database/prisma/schema.prisma` is the truth for what is built.
 
 Conventions: UUID primary keys, `createdAt` and `updatedAt`, and `organizationId` on every tenant-owned table, including children, so isolation never depends on a join. `organizationId` is shown once below for readability.
 
@@ -24,13 +24,16 @@ erDiagram
   Ticket ||--o{ TicketAssignment : has
   Ticket ||--o{ TicketEvent : records
   Ticket ||--o{ InternalNote : has
-  Ticket }o--o{ TicketTag : tagged
+  Ticket ||--o{ TicketTag : tagged
+  Ticket |o--o{ Ticket : merged_into
   Organization ||--o{ SLAPolicy : defines
   SLAPolicy ||--o{ SLATracking : governs
   Ticket ||--o{ SLATracking : measured_by
   User ||--o{ Notification : receives
   Organization ||--o{ AuditLog : records
 ```
+
+Two more tables carry messages between processes: `OutboxEvent` and `ProcessedEvent` ([how they work](../architecture/tickets.md#reliable-messaging)).
 
 ## Knowledge and AI
 

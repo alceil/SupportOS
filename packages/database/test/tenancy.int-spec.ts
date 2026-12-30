@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { claimEvent, enqueue } from '../src/outbox.js';
 import { PrismaService } from '../src/prisma.module.js';
 
 describe('Tenant isolation in the database', () => {
@@ -65,6 +66,61 @@ describe('Tenant isolation in the database', () => {
     await expect(db.asTenant(orgA, (tx) => tx.auditLog.deleteMany())).rejects.toThrow(
       /permission denied/,
     );
+  });
+
+  it('rejects a reference to another tenant’s row, which row-level security would not', async () => {
+    const customer = await db.asTenant(orgB, (tx) =>
+      tx.customer.create({ data: { organizationId: orgB, name: 'B’s customer' } }),
+    );
+    const attempt = db.asTenant(orgA, (tx) =>
+      tx.conversation.create({ data: { organizationId: orgA, customerId: customer.id } }),
+    );
+    await expect(attempt).rejects.toThrow(/foreign key/i);
+  });
+
+  describe('outbox', () => {
+    const event = (organizationId: string | null) => ({
+      type: 'ticket.created' as const,
+      organizationId,
+      payload: { ticketId: randomUUID() },
+    });
+    const count = (ticketId: string) =>
+      db.asOutboxRelay((tx) =>
+        tx.outboxEvent.count({ where: { payload: { path: ['ticketId'], equals: ticketId } } }),
+      );
+
+    it('keeps an event only if the change it announces was committed', async () => {
+      const [kept, lost] = [event(orgA), event(orgA)];
+      await db.asTenant(orgA, (tx) => enqueue(tx, kept));
+      const failing = db.asTenant(orgA, async (tx) => {
+        await enqueue(tx, lost);
+        throw new Error('change failed');
+      });
+      await expect(failing).rejects.toThrow('change failed');
+      expect(await count(kept.payload.ticketId)).toBe(1);
+      expect(await count(lost.payload.ticketId)).toBe(0);
+    });
+
+    it('lets a tenant add its own events, but not read any or forge another’s', async () => {
+      await db.asTenant(orgA, (tx) => enqueue(tx, event(orgA)));
+      expect(await db.asTenant(orgA, (tx) => tx.outboxEvent.findMany())).toEqual([]);
+      const forged = db.asTenant(orgA, (tx) => enqueue(tx, event(orgB)));
+      await expect(forged).rejects.toThrow(/row-level security/);
+    });
+
+    it('lets one of two simultaneous deliveries claim an event', async () => {
+      const id = randomUUID();
+      const claim = () => db.$transaction((tx) => claimEvent(tx, 'test', id));
+      expect((await Promise.all([claim(), claim()])).sort()).toEqual([false, true]);
+      // A failed attempt releases its claim, so the retry can do the work.
+      const retried = randomUUID();
+      const failing = db.$transaction(async (tx) => {
+        await claimEvent(tx, 'test', retried);
+        throw new Error('work failed');
+      });
+      await expect(failing).rejects.toThrow('work failed');
+      expect(await claimEvent(db, 'test', retried)).toBe(true);
+    });
   });
 
   it('has row-level security on every table with an organization_id', async () => {

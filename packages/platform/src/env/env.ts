@@ -18,6 +18,21 @@ export type BaseEnv = z.infer<typeof baseEnvSchema>;
 export const portSchema = z.coerce.number().int().min(1).max(65535);
 export const postgresUrlSchema = url('postgres:', 'postgresql:');
 
+const DEVELOPMENT_MAIL_KEY = 'ZGV2ZWxvcG1lbnQtb25seS1tYWlsLWtleS0wMDAwMDA=';
+
+/** Shared by the processes that write emails to the outbox and the one that sends them. */
+export const mailKeySchema = z
+  .base64()
+  .refine((value) => Buffer.from(value, 'base64').length === 32, 'must be 32 bytes in base64');
+
+/** For `refine`: a key published in this repository protects nothing. */
+export const hasSafeMailKey = (env: { NODE_ENV: string; MAIL_ENCRYPTION_KEY: string }) =>
+  env.NODE_ENV !== 'production' || env.MAIL_ENCRYPTION_KEY !== DEVELOPMENT_MAIL_KEY;
+export const UNSAFE_MAIL_KEY = {
+  path: ['MAIL_ENCRYPTION_KEY'],
+  message: 'the development key must not be used in production',
+};
+
 /**
  * Validates configuration once, at boot. A bad deploy then fails immediately with
  * a readable message instead of hours later on first use. Values are never printed

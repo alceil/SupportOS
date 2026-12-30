@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
+import type { EventEnvelope } from '@supportos/shared-types';
 import { type Channel, type ChannelModel, connect, type GetMessage } from 'amqplib';
 import { baseEnvSchema, loadEnv } from '../src/env/env.js';
 import { RabbitMqService } from '../src/rabbitmq/rabbitmq.module.js';
@@ -77,5 +79,92 @@ describe('RabbitMQ topology', () => {
     } finally {
       await service.onApplicationShutdown();
     }
+  });
+
+  describe('consumer', () => {
+    const services: RabbitMqService[] = [];
+    const service = () => {
+      const created = new RabbitMqService(RABBITMQ_URL);
+      services.push(created);
+      return created;
+    };
+    const stop = async (s: RabbitMqService) => {
+      await s.beforeApplicationShutdown();
+      await s.onApplicationShutdown();
+    };
+    afterEach(async () => {
+      await Promise.all(services.splice(0).map(stop));
+    });
+    const send = (): EventEnvelope => {
+      const event: EventEnvelope = {
+        id: randomUUID(),
+        organizationId: null,
+        type: 'ticket.created',
+        payload: { ticketId: randomUUID() },
+      };
+      channel.sendToQueue(queue, Buffer.from(JSON.stringify(event)));
+      return event;
+    };
+    const until = async (condition: () => boolean) => {
+      for (let i = 0; i < 100 && !condition(); i++) await sleep(100);
+      expect(condition()).toBe(true);
+    };
+
+    it('retries a failed event with a growing delay until it succeeds', async () => {
+      const attempts: number[] = [];
+      service().consume(queue, 1, () => {
+        attempts.push(Date.now());
+        return attempts.length < 3 ? Promise.reject(new Error('not yet')) : Promise.resolve();
+      });
+      send();
+      await until(() => attempts.length === 3);
+      const [a = 0, b = 0, c = 0] = attempts;
+      expect(b - a).toBeGreaterThanOrEqual(950);
+      expect(c - b).toBeGreaterThanOrEqual(1_950);
+      await sleep(300);
+      expect((await channel.checkQueue(queue)).messageCount).toBe(0);
+    });
+
+    it('delivers again when a consumer’s connection dies while handling an event', async () => {
+      const crashed: string[] = [];
+      const handled: string[] = [];
+      const first = service();
+      first.consume(queue, 1, (event) => {
+        crashed.push(event.id);
+        return new Promise(() => {}); // Never finishes.
+      });
+      const event = send();
+      await until(() => crashed.length === 1);
+      service().consume(queue, 1, (e) => Promise.resolve(void handled.push(e.id)));
+      await first['connection'].close();
+      services.shift();
+      await until(() => handled.length === 1);
+      expect(handled).toEqual([event.id]);
+    });
+
+    it('dead-letters an unreadable message at once', async () => {
+      const handled: unknown[] = [];
+      service().consume(queue, 1, (event) => Promise.resolve(void handled.push(event)));
+      channel.sendToQueue(queue, Buffer.from('{"type":"made.up"}'));
+      const dead = await waitForMessage(channel, dlq);
+      channel.ack(dead);
+      expect(dead.properties.headers?.['x-death']?.[0]?.reason).toBe('rejected');
+      expect(handled).toEqual([]);
+    });
+
+    it('finishes the event in progress before stopping', async () => {
+      let finished = false;
+      let started = false;
+      const consumer = service().consume(queue, 1, async () => {
+        started = true;
+        await sleep(500);
+        finished = true;
+      });
+      send();
+      await until(() => started);
+      await consumer.stop();
+      expect(finished).toBe(true);
+      expect((await channel.checkQueue(queue)).messageCount).toBe(0);
+    });
   });
 });

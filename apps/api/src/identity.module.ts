@@ -50,7 +50,6 @@ export class IdentityModule {
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_GUARD, useClass: OrganizationAccessGuard },
       ],
-      exports: [AuditService],
     };
   }
 }

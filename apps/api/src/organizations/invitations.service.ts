@@ -47,7 +47,7 @@ export class InvitationsService {
     // ID proves nothing on its own; the secret half does.
     const token = `${ctx.organizationId}.${createToken()}`;
 
-    const { invitation, organization } = await this.db.asTenant(ctx.organizationId, async (tx) => {
+    const invitation = await this.db.asTenant(ctx.organizationId, async (tx) => {
       // Taken first, so simultaneous invitations for one address queue up.
       await tx.$queryRaw`SELECT 1 FROM organizations WHERE id = ${ctx.organizationId}::uuid FOR UPDATE`;
       const member = await tx.organizationMember.findFirst({
@@ -81,13 +81,17 @@ export class InvitationsService {
         targetId: invitation.id,
         metadata: { email, role },
       });
-      return { invitation, organization: invitation.organization };
-    });
-
-    this.mail.send({
-      to: email,
-      subject: `Join ${organization.name} on SupportOS`,
-      text: `You have been invited to join ${organization.name}:\n\n${this.mail.link('/invite', token)}\n\nThe invitation expires in 7 days.`,
+      const { name } = invitation.organization;
+      await this.mail.send(
+        tx,
+        {
+          to: email,
+          subject: `Join ${name} on SupportOS`,
+          text: `You have been invited to join ${name}:\n\n${this.mail.link('/invite', token)}\n\nThe invitation expires in 7 days.`,
+        },
+        ctx.organizationId,
+      );
+      return invitation;
     });
     return this.present(invitation);
   }

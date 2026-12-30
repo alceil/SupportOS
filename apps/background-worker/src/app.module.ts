@@ -8,7 +8,11 @@ import {
   RedisModule,
   RedisService,
 } from '@supportos/platform';
-import type { BackgroundWorkerEnv } from './env.js';
+import { CleanupService } from './cleanup.service.js';
+import { BACKGROUND_WORKER_ENV, type BackgroundWorkerEnv } from './env.js';
+import { EventHandler } from './event-handler.js';
+import { MailerService } from './mailer.service.js';
+import { OutboxRelay } from './outbox-relay.js';
 
 @Module({})
 export class AppModule {
@@ -21,6 +25,13 @@ export class AppModule {
         RedisModule.forRoot(env.REDIS_URL),
         RabbitMqModule.forRoot(env.RABBITMQ_URL),
         HealthModule.forRoot('background-worker', [PrismaService, RedisService, RabbitMqService]),
+      ],
+      providers: [
+        { provide: BACKGROUND_WORKER_ENV, useValue: env },
+        OutboxRelay,
+        EventHandler,
+        MailerService,
+        CleanupService,
       ],
     };
   }

@@ -1,3 +1,13 @@
+export * from './outbox.js';
 export * from './prisma.module.js';
-export { EmailTokenPurpose, Prisma } from './generated/client.js';
-export type { Invitation, User } from './generated/client.js';
+export { Prisma } from './generated/client.js';
+export type {
+  ConversationStatus,
+  EmailTokenPurpose,
+  Invitation,
+  MessageAuthor,
+  Ticket,
+  TicketPriority,
+  TicketStatus,
+  User,
+} from './generated/client.js';

@@ -14,7 +14,12 @@ export type AuditAction =
   | 'member.removed'
   | 'invitation.created'
   | 'invitation.revoked'
-  | 'invitation.accepted';
+  | 'invitation.accepted'
+  | 'team.created'
+  | 'team.renamed'
+  | 'team.archived'
+  | 'team.member_added'
+  | 'team.member_removed';
 
 export interface AuditEntry {
   action: AuditAction;

@@ -4,7 +4,12 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { EmailTokenPurpose, Prisma, PrismaService, type User } from '@supportos/database';
+import {
+  type EmailTokenPurpose,
+  PrismaService,
+  type Transaction,
+  type User,
+} from '@supportos/database';
 import { RateLimiter } from '@supportos/platform';
 import type {
   CurrentUser,
@@ -14,6 +19,7 @@ import type {
   VerifyEmailInput,
 } from '@supportos/shared-types';
 import { AuditService } from '../audit/audit.service.js';
+import { isUniqueViolation } from '../common/database-errors.js';
 import { tooManyRequests } from '../common/rate-limit.guard.js';
 import { createToken, hashToken } from '../common/tokens.js';
 import { MailService } from '../mail/mail.service.js';
@@ -50,7 +56,7 @@ export class AuthService {
     const existing = await this.db.user.findUnique({ where: { email: input.email } });
 
     if (existing?.emailVerifiedAt) {
-      this.mail.send({
+      await this.mail.send(this.db, {
         to: input.email,
         subject: 'You already have a SupportOS account',
         text: 'Someone tried to create an account with this address, but you already have one. If it was you, sign in or reset your password. Otherwise you can ignore this email.',
@@ -142,11 +148,13 @@ export class AuthService {
   async forgotPassword(email: string): Promise<void> {
     const user = await this.db.user.findUnique({ where: { email } });
     if (!user) return;
-    const token = await this.createEmailToken(user.id, 'RESET_PASSWORD', RESET_TTL_MS);
-    this.mail.send({
-      to: email,
-      subject: 'Reset your SupportOS password',
-      text: `Choose a new password:\n\n${this.mail.link('/reset-password', token)}\n\nThe link works once and expires in 1 hour. If you did not ask for this, you can ignore this email.`,
+    await this.db.$transaction(async (tx) => {
+      const token = await this.createEmailToken(tx, user.id, 'RESET_PASSWORD', RESET_TTL_MS);
+      await this.mail.send(tx, {
+        to: email,
+        subject: 'Reset your SupportOS password',
+        text: `Choose a new password:\n\n${this.mail.link('/reset-password', token)}\n\nThe link works once and expires in 1 hour. If you did not ask for this, you can ignore this email.`,
+      });
     });
   }
 
@@ -194,33 +202,34 @@ export class AuthService {
   }
 
   private async sendVerification(user: User): Promise<void> {
-    const token = await this.createEmailToken(user.id, 'VERIFY_EMAIL', VERIFY_TTL_MS);
-    this.mail.send({
-      to: user.email,
-      subject: 'Confirm your email for SupportOS',
-      // Leaves out the name: whoever registered chose it, perhaps to spam this address.
-      text: `Confirm your email address to finish creating your account:\n\n${this.mail.link('/verify-email', token)}\n\nThe link expires in 24 hours. If you did not create an account, ignore this email.`,
+    await this.db.$transaction(async (tx) => {
+      const token = await this.createEmailToken(tx, user.id, 'VERIFY_EMAIL', VERIFY_TTL_MS);
+      await this.mail.send(tx, {
+        to: user.email,
+        subject: 'Confirm your email for SupportOS',
+        // Leaves out the name: whoever registered chose it, perhaps to spam this address.
+        text: `Confirm your email address to finish creating your account:\n\n${this.mail.link('/verify-email', token)}\n\nThe link expires in 24 hours. If you did not create an account, ignore this email.`,
+      });
     });
   }
 
   /** Replaces earlier tokens of the same kind: only the newest link works. */
   private async createEmailToken(
+    tx: Transaction,
     userId: string,
     purpose: EmailTokenPurpose,
     ttlMs: number,
   ): Promise<string> {
     const token = createToken();
-    await this.db.$transaction([
-      this.db.emailToken.deleteMany({ where: { userId, purpose } }),
-      this.db.emailToken.create({
-        data: {
-          userId,
-          purpose,
-          tokenHash: hashToken(token),
-          expiresAt: new Date(Date.now() + ttlMs),
-        },
-      }),
-    ]);
+    await tx.emailToken.deleteMany({ where: { userId, purpose } });
+    await tx.emailToken.create({
+      data: {
+        userId,
+        purpose,
+        tokenHash: hashToken(token),
+        expiresAt: new Date(Date.now() + ttlMs),
+      },
+    });
     return token;
   }
 
@@ -232,8 +241,4 @@ export class AuthService {
     if (!found || found.purpose !== purpose || found.expiresAt <= new Date()) throw invalidLink();
     return found;
   }
-}
-
-export function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }

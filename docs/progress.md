@@ -48,6 +48,34 @@ Moved to later phases:
 - Customer authentication for the widget (Phase 4), because customers do not exist until Phase 3.
 - Support teams (Phase 3), where ticket assignment first needs them.
 
-## Next: Phase 3, tickets and conversations
+## Phase 3: Tickets and conversations (complete, 29 December 2026)
 
-Waiting for approval. Includes the transactional outbox, as agreed in the [roadmap](architecture/roadmap.md).
+Built:
+
+- Customers with profiles, support teams, conversations and messages.
+- Tickets with an enforced status machine, assignment to people and teams, priority, tags, internal notes, merging, filters and search. Every change is recorded in an append-only history.
+- A customer's message moves a waiting ticket back to in progress and reopens a resolved one.
+- The transactional outbox, a relay that publishes to RabbitMQ, and consumers that retry with a growing delay and tolerate duplicates.
+- All email now goes through the outbox, encrypted while it waits. People are emailed when someone assigns them a ticket.
+- Tests use their own RabbitMQ virtual host as well as their own database.
+
+Problems found while building:
+
+- The RabbitMQ client library acknowledges on whichever channel is current. After a reconnect that could have acknowledged, and lost, a different message. Our consumer keeps each message with the channel it came from.
+- PostgreSQL checks foreign keys without applying row-level security, so a plain key would accept another tenant's customer. All keys between tenant tables now include the organization.
+
+Known limitations:
+
+- API only. The dashboard pages for tickets are Phase 5.
+- Until the widget exists (Phases 4 and 14), agents record what customers say. Such messages show who recorded them.
+- If the worker dies between sending an email and recording that, the email is sent twice.
+- A message that fails six times lands in the dead-letter queue. Nothing raises an alert or replays it until Phase 13.
+- While a failed event waits to be retried, it occupies one of the worker's 10 slots. Phase 13 moves the waiting into the broker.
+- Ticket search scans subjects. It needs a trigram index before an organization has hundreds of thousands of tickets.
+- Used refresh tokens and ended sessions are still never deleted.
+
+Moved: message attachments to Phase 4.
+
+## Next: Phase 4, real-time chat
+
+Waiting for approval.

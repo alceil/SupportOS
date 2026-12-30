@@ -342,9 +342,6 @@ importers:
       jose:
         specifier: 6.3.1
         version: 6.3.1
-      nodemailer:
-        specifier: 11.4.1
-        version: 11.4.1
       reflect-metadata:
         specifier: 'catalog:'
         version: 0.2.2
@@ -385,9 +382,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
-      '@types/nodemailer':
-        specifier: 8.0.2
-        version: 8.0.2
       '@types/supertest':
         specifier: ^7.0.0
         version: 7.2.1
@@ -421,6 +415,12 @@ importers:
       '@supportos/platform':
         specifier: workspace:*
         version: link:../../packages/platform
+      '@supportos/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
+      nodemailer:
+        specifier: 11.4.1
+        version: 11.4.1
       reflect-metadata:
         specifier: 'catalog:'
         version: 0.2.2
@@ -431,21 +431,39 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      '@jest/globals':
+        specifier: 'catalog:'
+        version: 30.5.2(supports-color@8.1.1)
       '@nestjs/cli':
         specifier: 'catalog:'
         version: 12.1.0(@swc/core@1.16.32(@swc/helpers@0.5.24))(@types/node@24.19.5)(prettier@3.10.3)
+      '@nestjs/testing':
+        specifier: 'catalog:'
+        version: 12.7.6(@nestjs/common@12.7.6(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.6)(@nestjs/platform-express@12.7.6)
       '@supportos/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
       '@supportos/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
+      '@swc/core':
+        specifier: 'catalog:'
+        version: 1.16.32(@swc/helpers@0.5.24)
+      '@swc/jest':
+        specifier: 'catalog:'
+        version: 0.2.39(@swc/core@1.16.32(@swc/helpers@0.5.24))
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
+      '@types/nodemailer':
+        specifier: 8.0.2
+        version: 8.0.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
+      jest:
+        specifier: 'catalog:'
+        version: 30.5.2(@types/node@24.19.5)(supports-color@8.1.1)
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -577,6 +595,9 @@ importers:
       '@prisma/client':
         specifier: 7.10.1
         version: 7.10.1(prisma@7.10.1(@types/node@24.19.5)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3))(typescript@6.0.3)
+      '@supportos/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
       pg:
         specifier: 8.23.1
         version: 8.23.1

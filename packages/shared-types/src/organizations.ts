@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { assignableRoleSchema, roleSchema } from './access.js';
 import { emailSchema } from './auth.js';
+import { textSchema } from './text.js';
 
 export const organizationInputSchema = z.object({
-  name: z.string().trim().min(2, 'Use at least 2 characters').max(80),
+  name: textSchema(80).min(2, 'Use at least 2 characters'),
 });
 export const organizationSchema = z.object({
   id: z.uuid(),
@@ -44,9 +45,3 @@ export const invitationPreviewSchema = z.object({
   hasAccount: z.boolean(),
 });
 export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
-
-export const auditQuerySchema = z.object({
-  cursor: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
-export type AuditQuery = z.infer<typeof auditQuerySchema>;

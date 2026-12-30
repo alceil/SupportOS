@@ -4,17 +4,17 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '@supportos/database';
 import { loadEnv, RabbitMqService } from '@supportos/platform';
-import type { CurrentUser } from '@supportos/shared-types';
+import type { CurrentUser, Mail } from '@supportos/shared-types';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { type ApiEnv, apiEnvSchema } from '../src/env.js';
-import { type Mail, MailService } from '../src/mail/mail.service.js';
+import { MailService } from '../src/mail/mail.service.js';
 
 export const PASSWORD = 'correct horse battery staple';
 export const uniqueEmail = () => `${randomUUID()}@test.example`;
 
-/** Runs the real application. Only email delivery is replaced, by an in-memory outbox. */
+/** Runs the real application, and keeps a readable copy of every email it queues. */
 export class TestApp {
   readonly outbox: Mail[] = [];
 
@@ -26,7 +26,12 @@ export class TestApp {
     const app = module.createNestApplication<NestExpressApplication<Server>>();
     configureApp(app, env);
     const testApp = new TestApp(app);
-    app.get(MailService).send = (mail) => void testApp.outbox.push(mail);
+    const mail = app.get(MailService);
+    const send = mail.send.bind(mail);
+    mail.send = async (tx, message, organizationId) => {
+      await send(tx, message, organizationId);
+      testApp.outbox.push(message);
+    };
     await app.listen(0, '127.0.0.1');
     await app.get(RabbitMqService).channel.waitForConnect();
     return testApp;
@@ -101,7 +106,7 @@ export class TestApp {
     return Object.entries(document.paths).flatMap(([template, methods]) =>
       Object.keys(methods).map((method) => ({
         name: `${method.toUpperCase()} ${template}`,
-        method: method as 'get' | 'post' | 'patch' | 'delete',
+        method: method as 'get' | 'post' | 'put' | 'patch' | 'delete',
         path: template.replace(/\{(\w+)\}/g, (_, key: string) => params[key] ?? randomUUID()),
       })),
     );

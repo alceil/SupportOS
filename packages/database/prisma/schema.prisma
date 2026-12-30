@@ -41,6 +41,11 @@ model User {
   sessions    Session[]
   emailTokens EmailToken[]
 
+  assignedTickets  Ticket[]
+  recordedMessages Message[]
+  notes            InternalNote[]
+  ticketEvents     TicketEvent[]
+
   @@map("users")
 }
 
@@ -92,13 +97,17 @@ model EmailToken {
 
 /// The tenant. [RLS]
 model Organization {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String   @id @default(uuid(7)) @db.Uuid
+  name             String
+  /// Source of ticket numbers (#1, #2, …), which people quote instead of UUIDs.
+  lastTicketNumber Int      @default(0) @map("last_ticket_number")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   members     OrganizationMember[]
   invitations Invitation[]
+  teams       SupportTeam[]
+  customers   Customer[]
 
   @@map("organizations")
 }
@@ -114,6 +123,7 @@ model OrganizationMember {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teams        TeamMember[]
 
   @@unique([organizationId, userId])
   @@index([userId])
@@ -155,4 +165,296 @@ model AuditLog {
   @@index([organizationId, id])
   @@index([actorUserId, id])
   @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Customers, conversations and tickets. All [RLS].
+//
+// Foreign keys between these tables include organization_id. PostgreSQL checks foreign
+// keys without applying row-level security, so a key on the ID alone would accept
+// another tenant's row.
+// ---------------------------------------------------------------------------
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_CUSTOMER
+  WAITING_FOR_INTERNAL_TEAM
+  RESOLVED
+  CLOSED
+}
+
+/// Declared from least to most urgent, which is also how PostgreSQL sorts it.
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum MessageAuthor {
+  CUSTOMER
+  AGENT
+}
+
+/// Archived rather than deleted, so closed tickets still show who handled them. A partial
+/// unique index in the migration keeps names unique among active teams.
+model SupportTeam {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members      TeamMember[]
+  tickets      Ticket[]
+
+  @@unique([organizationId, id])
+  @@map("support_teams")
+}
+
+model TeamMember {
+  organizationId String   @map("organization_id") @db.Uuid
+  teamId         String   @map("team_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  team   SupportTeam        @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: Cascade)
+  /// Leaving the organization also leaves its teams.
+  member OrganizationMember @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([organizationId, userId])
+  @@map("team_members")
+}
+
+/// Someone the organization supports. Not a User: customers never sign in to the dashboard.
+model Customer {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String
+  /// Always stored lower-case.
+  email          String?
+  /// The customer's ID in the organization's own system.
+  externalId     String?  @map("external_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  profile       CustomerProfile?
+  conversations Conversation[]
+  tickets       Ticket[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, email])
+  @@unique([organizationId, externalId])
+  @@map("customers")
+}
+
+/// What agents record about a customer, apart from the identity the widget will rely on.
+model CustomerProfile {
+  customerId     String   @id @map("customer_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  company        String?
+  /// Phase 6 chooses SLA policies by plan.
+  plan           String?
+  phone          String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, customerId])
+  @@map("customer_profiles")
+}
+
+model Conversation {
+  id                  String             @id @default(uuid(7)) @db.Uuid
+  organizationId      String             @map("organization_id") @db.Uuid
+  customerId          String             @map("customer_id") @db.Uuid
+  status              ConversationStatus @default(OPEN)
+  /// Source of Message.sequence.
+  lastMessageSequence Int                @default(0) @map("last_message_sequence")
+  lastMessageAt       DateTime           @default(now()) @map("last_message_at") @db.Timestamptz(3)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer  @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  messages Message[]
+  tickets  Ticket[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, lastMessageAt, id])
+  @@index([organizationId, customerId])
+  @@map("conversations")
+}
+
+/// Sent messages cannot be edited or deleted.
+model Message {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organizationId   String        @map("organization_id") @db.Uuid
+  conversationId   String        @map("conversation_id") @db.Uuid
+  /// 1, 2, 3… without gaps, in commit order. A client can tell exactly what it missed.
+  sequence         Int
+  author           MessageAuthor
+  /// The team member who wrote it, or who recorded it for a customer.
+  recordedByUserId String?       @map("recorded_by_user_id") @db.Uuid
+  body             String
+  /// Chosen by the sender. Makes a retried send harmless.
+  clientMessageId  String        @map("client_message_id") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [organizationId, conversationId], references: [organizationId, id])
+  recordedBy   User?        @relation(fields: [recordedByUserId], references: [id])
+
+  @@unique([conversationId, sequence])
+  @@unique([organizationId, clientMessageId])
+  @@map("messages")
+}
+
+model Ticket {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  number         Int
+  customerId     String         @map("customer_id") @db.Uuid
+  conversationId String?        @map("conversation_id") @db.Uuid
+  subject        String
+  description    String
+  category       String?
+  priority       TicketPriority @default(MEDIUM)
+  status         TicketStatus   @default(OPEN)
+  teamId         String?        @map("team_id") @db.Uuid
+  assigneeId     String?        @map("assignee_id") @db.Uuid
+  /// Set when this ticket turned out to be a duplicate. Always points at the final
+  /// ticket, never at another merged one.
+  mergedIntoId   String?        @map("merged_into_id") @db.Uuid
+  resolvedAt     DateTime?      @map("resolved_at") @db.Timestamptz(3)
+  closedAt       DateTime?      @map("closed_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer     Customer           @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  conversation Conversation?      @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Restrict)
+  team         SupportTeam?       @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: Restrict)
+  assignee     User?              @relation(fields: [assigneeId], references: [id])
+  mergedInto   Ticket?            @relation("merge", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Restrict)
+  mergedFrom   Ticket[]           @relation("merge")
+  tags         TicketTag[]
+  notes        InternalNote[]
+  events       TicketEvent[]
+  assignments  TicketAssignment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, number])
+  @@index([organizationId, assigneeId, number])
+  @@index([organizationId, teamId, number])
+  @@index([organizationId, customerId, number])
+  @@index([organizationId, conversationId])
+  @@index([organizationId, mergedIntoId])
+  @@map("tickets")
+}
+
+/// One period during which a ticket belonged to a team, a person or both. At most one per
+/// ticket is current: a partial unique index in the migration.
+model TicketAssignment {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  ticketId       String    @map("ticket_id") @db.Uuid
+  teamId         String?   @map("team_id") @db.Uuid
+  assigneeId     String?   @map("assignee_id") @db.Uuid
+  assignedById   String?   @map("assigned_by_id") @db.Uuid
+  assignedAt     DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  ticket Ticket @relation(fields: [organizationId, ticketId], references: [organizationId, id])
+
+  @@index([organizationId, ticketId])
+  @@index([organizationId, assigneeId, assignedAt])
+  @@map("ticket_assignments")
+}
+
+model TicketTag {
+  organizationId String   @map("organization_id") @db.Uuid
+  ticketId       String   @map("ticket_id") @db.Uuid
+  /// Always stored lower-case.
+  name           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket Ticket @relation(fields: [organizationId, ticketId], references: [organizationId, id])
+
+  @@id([ticketId, name])
+  @@index([organizationId, name])
+  @@map("ticket_tags")
+}
+
+/// A separate table, not a flag on Message, so no missing filter can show one to a customer.
+model InternalNote {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  ticketId       String   @map("ticket_id") @db.Uuid
+  authorId       String   @map("author_id") @db.Uuid
+  body           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket Ticket @relation(fields: [organizationId, ticketId], references: [organizationId, id])
+  author User   @relation(fields: [authorId], references: [id])
+
+  @@index([organizationId, ticketId, id])
+  @@map("internal_notes")
+}
+
+/// The ticket's history. Append-only, like the audit log.
+model TicketEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  ticketId       String   @map("ticket_id") @db.Uuid
+  type           String
+  /// Null when a customer's message caused the change.
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  data           Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket Ticket @relation(fields: [organizationId, ticketId], references: [organizationId, id])
+  actor  User?  @relation(fields: [actorUserId], references: [id])
+
+  @@index([organizationId, ticketId, id])
+  @@map("ticket_events")
+}
+
+// ---------------------------------------------------------------------------
+// Reliable messaging. See docs/architecture/tickets.md.
+// ---------------------------------------------------------------------------
+
+/// [RLS] Messages for RabbitMQ, saved in the same transaction as the change they announce.
+/// Requests may only insert; the relay in the background worker reads and publishes.
+model OutboxEvent {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  /// Null for account emails, which belong to a person.
+  organizationId String?   @map("organization_id") @db.Uuid
+  type           String
+  payload        Json
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt    DateTime? @map("published_at") @db.Timestamptz(3)
+
+  @@index([publishedAt])
+  @@map("outbox_events")
+}
+
+/// Which consumer has already handled which event, so a redelivery does nothing.
+model ProcessedEvent {
+  consumer    String
+  eventId     String   @map("event_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@id([consumer, eventId])
+  @@index([processedAt])
+  @@map("processed_events")
 }
